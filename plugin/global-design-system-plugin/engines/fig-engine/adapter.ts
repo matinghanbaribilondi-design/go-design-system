@@ -9,12 +9,13 @@
  *   FigEngine.exportFrame(node, tokens, opts)   -> Promise<FrameResult>
  *   FigEngine.exportComponent(node, tokens, opts, classNames?) -> Promise<ComponentResult>
  *
- * Everything under ./vendor/ is copied unchanged from two sibling projects:
- *   fig-engine      the .fig exporter this module is named after
- *   html-generator  the renderer fig-engine itself depends on (SceneNode -> HTML/CSS)
- * The plugin runs inside Figma, so only the renderer half is needed. Refresh
- * it with `node scripts/sync-fig-engine.mjs --build`; only this file has to
- * change if the vendored API moves.
+ * The canonical runtime source is the Pixel-Perfect html-generator project at
+ * C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator. Everything
+ * under ./vendor/html-generator is copied unchanged from its SceneNode -> IR ->
+ * HTML/CSS pipeline. The legacy fig-engine repository is recorded only as
+ * provenance and is not required at runtime. Refresh with
+ * `node scripts/sync-fig-engine.mjs --build`; only this file has to change if
+ * the vendored API moves.
  */
 import { convertNodeToIR } from './vendor/html-generator/src/plugin/converter/index.ts';
 import { figmaColorToHex, figmaColorToRgba } from './vendor/html-generator/src/plugin/converter/utils.ts';

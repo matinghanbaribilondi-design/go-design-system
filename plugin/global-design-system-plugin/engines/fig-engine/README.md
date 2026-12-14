@@ -1,8 +1,9 @@
 # fig-engine module (contract 1)
 
-HTML and component export for the plugin. The plugin never parses `.fig` files; it only uses fig-engine's
-renderer pipeline (SceneNode → IR → HTML/CSS), which is sandbox-safe. The Node-only parts of fig-engine
-(`.fig` reader, server, CLI) are intentionally not vendored.
+HTML and component export for the plugin. The canonical runtime source is the Pixel-Perfect sibling
+`figma-ai/html-generator` project; its SceneNode → IR → HTML/CSS pipeline is sandbox-safe. The old
+`fig-engine` repository is retained only as provenance because the plugin never parses `.fig` files.
+`npm run sync-engine:build` synchronizes this renderer and rebuilds the plugin.
 
 ## Layout
 
@@ -63,15 +64,15 @@ await FigEngine.exportComponent(node, tokens, options, classNames?)
 ## Updating the engine
 
 ```
-npm run sync-engine          # vendor changed files from the fig-engine repo, refresh ENGINE.json
+npm run sync-engine          # vendor changed files from the Pixel-Perfect html-generator checkout
 npm run sync-engine:build    # sync, rebuild the bundle, reassemble code.js
 node scripts/build.mjs       # bundle + assemble only
 node scripts/sync-fig-engine.mjs --dry   # report added/changed/removed vendored files, write nothing
 ```
 
-Paths default to a `fig-engine` checkout with `html-generator` as a sibling. Set `FIG_ENGINE_DIR` and
-`FIG_ENGINE_HTML_GENERATOR` (or pass `--source` / `--html`) to point at your own checkout; the script never assumes a
-personal absolute path.
+The primary path defaults to the sibling `figma-ai/html-generator` checkout. The legacy `fig-engine` checkout
+contributes provenance only and is not required to render HTML. Set `FIG_ENGINE_HTML_GENERATOR` and
+`FIG_ENGINE_DIR` (or pass `--html` / `--source`) to point elsewhere.
 
 The sync script resolves the import closure from these entries, copies only runtime files, fails on new
 unexpected external imports, prunes removed files, and records hash + commit in `ENGINE.json`. After syncing,

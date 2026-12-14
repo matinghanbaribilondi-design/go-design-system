@@ -1,5 +1,7 @@
 # Global Design System — one-way Figma → package exporter
 
+> New to the project or acting as an AI agent? Start with the [full project context](docs/project-context.md); the [documentation index](docs/README.md) gives the recommended reading order.
+
 ## Install (Figma desktop app)
 Plugins → Development → Import plugin from manifest → choose `manifest.json`. No build is needed:
 `code.js` and `ui.html` are ready to run.
@@ -16,10 +18,10 @@ is not exposed as a supported UI workflow.
 ```
 manifest.json, code.js (generated), ui.html
 src/core.js                 the compiler (extraction, tokens, validation, generators, prompt, AI control)
-engines/fig-engine/         HTML + component engine, vendored from fig-engine (see engines/fig-engine/README.md)
+engines/fig-engine/         HTML engine, vendored from figma-ai/html-generator (see engines/fig-engine/README.md)
 reference-engine/           legacy Reference module (no longer bundled; kept for reference)
 scripts/build.mjs           builds the engine bundle and assembles code.js = engine + core
-scripts/sync-fig-engine.mjs updates the engine module from the fig-engine repo
+scripts/sync-fig-engine.mjs updates the engine from figma-ai/html-generator; fig-engine is legacy provenance
 scripts/verify.mjs          validates a downloaded package or generated UI independently
 scripts/benchmark.mjs       measures pattern, reference-index and package-generation cost
 scripts/benchmark-ai.mjs    evaluates supplied artifacts for the fixed AI-effectiveness benchmark
@@ -117,6 +119,8 @@ preview of its frame; **⤢ Full view** opens it full screen with Fit / 100% swi
 whole frame can be inspected (previews stay in the plugin, never packaged).
 
 ## Engine module
-`code.js` = fig-engine bundle (global `FigEngine`, contract 1) + `src/core.js`. Reference frames and component
-HTML both come from `FigEngine.exportFrame` / `FigEngine.exportComponent`. To update the engine later, run
-`npm run sync-engine:build` — see `engines/fig-engine/README.md`.
+`code.js` = Pixel-Perfect `html-generator` bundle (global `FigEngine`, contract 1) + `src/core.js`. The
+canonical source is the `figma-ai/html-generator` checkout; the former `fig-engine` repository is provenance
+only. Reference frames and component HTML both come from `FigEngine.exportFrame` / `FigEngine.exportComponent`.
+Each reference/component render is limited to 30 seconds; timeouts fall back or fail explicitly so the Build
+progress cannot freeze. To update the engine, run `npm run sync-engine:build` — see `engines/fig-engine/README.md`.

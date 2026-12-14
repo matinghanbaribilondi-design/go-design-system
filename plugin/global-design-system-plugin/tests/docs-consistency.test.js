@@ -83,7 +83,7 @@ check('every repository path mentioned in backticks exists', () => {
   fs.readdirSync(path.join(ROOT, 'docs')).filter(f => f.endsWith('.md')).forEach(f => addDoc('docs/' + f));
   ['benchmark/ai/README.md', 'tests/fixtures/README.md', 'engines/fig-engine/README.md'].forEach(addDoc);
 
-  const skip = /^(?:reference\/|components\/|metadata\/|assets\/|fonts\/|rules\/|tokens|manifest\.json$|metadata\.json$|validation-report\.json$|icons\.json$|SKILL\.md$|design\.md$|ai-control\.md$|components\.md$|components\.css$|fonts\.css$|content\.md$|validation\.md$|run\.json$|usage\.json$|human-review\.json$|model-review\.json$|\.\.\/|<|\$)/;
+  const skip = /^(?:reference\/|components\/|metadata\/|assets\/|fonts\/|rules\/|src\/plugin\/|src\/generator\/|src\/shared\/|tokens|manifest\.json$|metadata\.json$|validation-report\.json$|icons\.json$|SKILL\.md$|design\.md$|ai-control\.md$|components\.md$|components\.css$|fonts\.css$|content\.md$|validation\.md$|run\.json$|usage\.json$|human-review\.json$|model-review\.json$|\.\.\/|<|\$)/;
   [...docs].forEach(rel => {
     const text = read(rel);
     [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]).forEach(token => {

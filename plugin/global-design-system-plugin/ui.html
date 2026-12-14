@@ -177,7 +177,7 @@ const S = {
   saved: null, engine: null, steps: [], creativity: 0, adherence: 0,
   selPages: new Set(), selAssets: new Set(['tokens', 'styles']),
   frames: [], selRefs: new Set(), recommendedRefs: new Set(), refCss: 'standalone', thumbs: {}, refLoaded: false, reloading: false, refNote: '',
-  progress: 0, building: false, built: false, analysis: null,
+  progress: 0, progressLabel: '', building: false, built: false, analysis: null,
   files: [], incoming: null, errors: [],
   srcQuery: '', refQuery: ''
 };
@@ -422,14 +422,14 @@ function drawProgress() {
     if (mark) mark.textContent = p >= t[1] ? '✓' : String(n + 1);
   });
   const active = TASKS.findIndex(t => p >= t[0] && p < t[1]);
-  $('buildSub').textContent = active >= 0 ? TASKS[active][2] + '…' : (p >= 100 ? 'Done.' : 'Starting…');
+  $('buildSub').textContent = p >= 100 ? 'Done.' : (S.progressLabel || (active >= 0 ? TASKS[active][2] + '…' : 'Starting…'));
   $('buildTitle').textContent = p >= 100 ? 'Package ready' : 'Preparing your design system';
 }
 function startBuild() {
   if (S.building) return;
   if (!S.selPages.size) { setStep(0); return; }
   S.building = true; S.built = false; S.files = []; S.incoming = {}; S.errors = [];
-  S.progress = 0; $('buildMsg').classList.remove('show'); $('buildMsg').textContent = ''; $('percentLabel').textContent = 'COMPLETE';
+  S.progress = 0; S.progressLabel = ''; $('buildMsg').classList.remove('show'); $('buildMsg').textContent = ''; $('percentLabel').textContent = 'COMPLETE';
   drawProgress(); drawFoot();
   send('analyze', { sel: selObj(), ctx: { mode: 'skip' }, dd: { include: [], components: {} } });
 }
@@ -555,9 +555,9 @@ function handle(m) {
       pumpPreview();
     }
   } else if (m.type === 'progress') {
-    S.progress = Number(d.value) || 0; drawProgress();
+    S.progress = Number(d.value) || 0; S.progressLabel = d.label || ''; drawProgress();
   } else if (m.type === 'analysis') {
-    S.analysis = d; S.progress = 98; drawProgress();
+    S.analysis = d; S.progress = 98; S.progressLabel = 'Preparing package files'; drawProgress();
     send('generate', { mode: 'full', rejected: [], rejInf: [], adherence: S.adherence });
   } else if (m.type === 'files-begin') {
     S.files = []; S.incoming = {}; S.progress = 99; drawProgress();

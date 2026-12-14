@@ -83,6 +83,8 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   const msgs = await send({ type: 'analyze', sel, ctx: { mode: 'auto' }, dd: {} });
   assert.ok(!msgs.some(m => m.type === 'error'), 'no error: ' + JSON.stringify((msgs.find(m => m.type === 'error') || {}).data));
   const an = get(msgs, 'analysis'); console.log('summary:', JSON.stringify(an.summary));
+  const refProgress = msgs.filter(m => m.type === 'progress' && /^Reference \d+\/\d+/.test(m.data.label || '')).map(m => ({ value: m.data.value, label: m.data.label }));
+  assert.ok(refProgress.length >= 6, 'each reference reports start and completion progress'); assert.ok(refProgress.some(p => /: Home$/.test(p.label))); assert.equal(refProgress[refProgress.length - 1].value, 95, 'reference work advances toward the next render stage');
   assert.equal(an.summary.styles, 4, 'local (3) + library style used by a component (1)');
   const gen = collectFiles(await send({ type: 'generate', mode: 'standard', rejected: [], rejInf: [] })), by = p => (gen.find(f => f.path === p) || {}).content || '';
   const css = by('tokens.css'), tk = by('tokens.md'), cm = by('components.md'), dm = by('design.md'); assert.ok(get(await send({ type: 'generate', mode: 'standard', rejected: [], rejInf: [] }), 'files-done').lint.score >= 0, 'lint is sent');

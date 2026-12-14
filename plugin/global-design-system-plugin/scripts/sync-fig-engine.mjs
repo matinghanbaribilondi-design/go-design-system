@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Vendors the rendering half of fig-engine into engines/fig-engine/vendor/.
+ * Vendors the Pixel-Perfect html-generator renderer into engines/fig-engine/vendor/.
  *
- * fig-engine (the .fig parser) renders through the sibling html-generator
- * project. The Figma plugin already runs inside a file, so it only needs that
- * renderer: SceneNode -> IR -> HTML/CSS. This script walks the import graph of
- * the renderer entry points and copies exactly that closure, preserving the
- * relative layout so the copied imports keep resolving.
+ * The canonical output engine is:
+ *   C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator
+ * The Figma plugin already runs inside a file, so it only needs the renderer:
+ * SceneNode -> IR -> HTML/CSS. This script walks the import graph of the
+ * renderer entry points and copies exactly that closure, preserving the
+ * relative layout so the copied imports keep resolving. The legacy fig-engine
+ * repository contributes provenance only; it is not required at runtime.
  *
  *   node scripts/sync-fig-engine.mjs                 refresh vendor/ + ENGINE.json
  *   node scripts/sync-fig-engine.mjs --dry           print the report only
@@ -30,10 +32,9 @@ const opt = (f, fallback) => {
 };
 
 const defaultFig = 'C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/fig-engine';
+const defaultHtml = 'C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator';
 const figRoot = path.resolve(opt('--source', process.env.FIG_ENGINE_DIR || defaultFig));
-const htmlRoot = path.resolve(
-  opt('--html', process.env.FIG_ENGINE_HTML_GENERATOR || path.join(path.dirname(figRoot), 'html-generator'))
-);
+const htmlRoot = path.resolve(opt('--html', process.env.FIG_ENGINE_HTML_GENERATOR || defaultHtml));
 
 /** Entry files the adapter depends on, as paths relative to each project root. */
 const ENTRIES = [
@@ -205,8 +206,8 @@ function sync() {
   const changed = plan.filter((p) => fs.existsSync(p.to) && fs.readFileSync(p.from, 'utf8') !== fs.readFileSync(p.to, 'utf8'));
   const removed = [...current].filter((f) => !desired.has(f));
 
-  console.log(`fig-engine      : ${figRoot}`);
-  console.log(`html-generator  : ${htmlRoot}`);
+  console.log(`html-generator  : ${htmlRoot} (primary renderer)`);
+  console.log(`fig-engine      : ${figRoot} (legacy provenance only)`);
   console.log(`files           : ${plan.length} vendored, ${added.length} added, ${changed.length} changed, ${removed.length} removed`);
   if (has('--dry')) {
     for (const f of added) console.log('  +', path.relative(root, f.to));
@@ -225,11 +226,12 @@ function sync() {
   const meta = {
     id: 'fig-engine',
     contract: 1,
-    version: readVersion(figRoot),
-    renderer: 'html-generator',
+    version: readVersion(htmlRoot),
+    renderer: 'pixel-perfect-html-generator',
+    primarySource: 'html-generator',
     source: {
-      figEngine: { path: figRoot, version: readVersion(figRoot), commit: readCommit(figRoot) },
-      htmlGenerator: { path: htmlRoot, version: readVersion(htmlRoot), commit: readCommit(htmlRoot) },
+      htmlGenerator: { path: htmlRoot, version: readVersion(htmlRoot), commit: readCommit(htmlRoot), role: 'renderer-and-export-engine' },
+      figEngine: { path: figRoot, version: readVersion(figRoot), commit: readCommit(figRoot), role: 'legacy-parser-not-runtime' },
     },
     syncedAt: new Date().toISOString(),
     filesHash: hash,

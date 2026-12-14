@@ -2,20 +2,23 @@
   "id": "fig-engine",
   "contract": 1,
   "version": "1.0.0",
-  "renderer": "html-generator",
+  "renderer": "pixel-perfect-html-generator",
+  "primarySource": "html-generator",
   "source": {
-    "figEngine": {
-      "path": "C:\\Users\\matin.ghanbari\\Desktop\\git hub\\figma-ai\\fig-engine",
-      "version": "1.0.0",
-      "commit": "4b02080"
-    },
     "htmlGenerator": {
       "path": "C:\\Users\\matin.ghanbari\\Desktop\\git hub\\figma-ai\\html-generator",
       "version": "1.0.0",
-      "commit": "4b02080"
+      "commit": "4b02080",
+      "role": "renderer-and-export-engine"
+    },
+    "figEngine": {
+      "path": "C:\\Users\\matin.ghanbari\\Desktop\\git hub\\figma-ai\\fig-engine",
+      "version": "1.0.0",
+      "commit": "4b02080",
+      "role": "legacy-parser-not-runtime"
     }
   },
-  "syncedAt": "2026-10-27T14:05:55.256Z",
+  "syncedAt": "2026-10-31T13:24:00.409Z",
   "filesHash": "63c4c172135e",
   "files": 40,
   "entries": [

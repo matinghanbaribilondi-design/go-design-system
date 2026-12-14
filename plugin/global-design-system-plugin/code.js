@@ -5880,8 +5880,14 @@ const hex = c => '#' + [c.r, c.g, c.b].map(x => Math.round(x * 255).toString(16)
 const rgb = h => { h = h.replace('#', ''); return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, a: h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 }; };
 let MODEL = null, DISC = null;
 const GENERATOR_VERSION = '0.10.0';
+const ENGINE_RENDER_TIMEOUT_MS = 30000;
 const figmaFileKey = () => { try { return typeof figma !== 'undefined' && typeof figma.fileKey === 'string' && figma.fileKey ? figma.fileKey : null; } catch (e) { return null; } };
 const contentFingerprint = s => { const x = String(s || ''); return 'fnv1a32-dual:' + nameHash(x) + '-' + nameHash('\u0000' + x) + '-' + x.length.toString(36); };
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error((label || 'Render') + ' timed out after ' + Math.round(ms / 1000) + 's')), ms); });
+  return Promise.race([promise, timeout]).then(value => { clearTimeout(timer); return value; }, error => { clearTimeout(timer); throw error; });
+}
 
 // ---------- Token helpers ----------
 function fmt(val, type) {
@@ -7351,7 +7357,7 @@ async function refFrame(nd, byId, E, tokMap, sel) {
   const embed = sel.refEmbedImages === true; let engineErr = null;
   if (E) {
     try {
-      const r = await E.exportFrame(nd, tokMap, { matchColorsByValue: sel.refMatchColors !== false, embedImages: embed });
+      const r = await withTimeout(E.exportFrame(nd, tokMap, { matchColorsByValue: sel.refMatchColors !== false, embedImages: embed }), ENGINE_RENDER_TIMEOUT_MS, 'Reference "' + nd.name + '"');
       return { id: nd.id, name: nd.name, page: pageOf(nd), w: r.width, h: r.height, nodes: r.nodes, truncated: false, body: r.bodyHtml, css: r.css, files: r.files || [], engine: r.engine + '@' + r.version, rtl: r.rtl, links: r.links, fonts: r.fonts, vars: r.vars, components: r.components || [], structure: r.structure || null, notes: [...(r.notes || [])] };
     } catch (e) { engineErr = String((e && e.message) || e); }
   }
@@ -7544,8 +7550,24 @@ async function analyze(sel, ctxForm, dd) {
   Object.values(ICON.map).filter(r => r.unnamed).sort((a, b) => a.w - b.w || a.h - b.h || String(a.id).localeCompare(String(b.id))).forEach((r, i) => { r.name = 'Unnamed icon ' + (i + 1) + ' (' + r.w + '×' + r.h + ')'; });
   const icons = Object.values(ICON.map).map(r => ({ id: 'icon.' + slug(r.name), figmaId: r.id, name: r.name, named: !r.unnamed, label: 'Icon', kind: r.kind, w: r.w, h: r.h, confidence: r.score, evidence: r.evidence, usedIn: [...r.usedIn].sort(), svg: '' })).sort((a, b) => (a.named === b.named ? a.name.localeCompare(b.name) : a.named ? -1 : 1));
   if (sel.iconSvg) { prog(92, 'Exporting icon SVG…'); for (const ic of icons.slice(0, 150)) { try { const c = ICON.cache[ic.figmaId], sv = c && c.base ? await c.base.exportAsync({ format: 'SVG_STRING' }) : ''; ic.svg = sv && sv.length <= 8000 ? sv.replace(/<\?xml[^>]*>\s*/, '') : ''; } catch (e) { /* skip */ } } }
-  const refs = [], refReport = { ok: [], failed: [] };
-  for (const id of (sel.refFrameIds || [])) { prog(95, 'Reference frame ' + (refs.length + 1) + '…'); try { const nd = await figma.getNodeByIdAsync(id); if (nd && nd.type === 'FRAME') { const rf = await refFrame(nd, D.byId, getEngine(sel), refTokenMap(tokens, D.styles), sel); refs.push(rf); refReport.ok.push({ id: rf.id, name: rf.name, nodes: rf.nodes, engine: rf.engine, images: (rf.files || []).length, notes: rf.notes || [] }); } else refReport.failed.push({ id, name: nd ? nd.name : id, reason: 'Not a top-level frame' }); } catch (e) { const why = String((e && e.message) || e); refReport.failed.push({ id, name: id, reason: why }); issues.push({ code: 'REFERENCE_FAILED', severity: 'warning', entityId: id, message: 'Frame could not be converted to code: ' + why, recovery: 'Deselect it or simplify the frame.' }); } }
+  const refs = [], refReport = { ok: [], failed: [] }, refIds = sel.refFrameIds || [];
+  for (let ri = 0; ri < refIds.length; ri++) {
+    const id = refIds[ri], from = 80 + Math.round((ri / Math.max(1, refIds.length)) * 15), to = 80 + Math.round(((ri + 1) / Math.max(1, refIds.length)) * 15);
+    prog(from, 'Reference ' + (ri + 1) + '/' + refIds.length);
+    try {
+      const nd = await figma.getNodeByIdAsync(id);
+      if (nd && nd.type === 'FRAME') {
+        prog(from, 'Reference ' + (ri + 1) + '/' + refIds.length + ': ' + nd.name);
+        const rf = await refFrame(nd, D.byId, getEngine(sel), refTokenMap(tokens, D.styles), sel);
+        refs.push(rf); refReport.ok.push({ id: rf.id, name: rf.name, nodes: rf.nodes, engine: rf.engine, images: (rf.files || []).length, notes: rf.notes || [] });
+      } else refReport.failed.push({ id, name: nd ? nd.name : id, reason: 'Not a top-level frame' });
+    } catch (e) {
+      const why = String((e && e.message) || e); refReport.failed.push({ id, name: id, reason: why });
+      issues.push({ code: 'REFERENCE_FAILED', severity: 'warning', entityId: id, message: 'Frame could not be converted to code: ' + why, recovery: 'Deselect it or simplify the frame.' });
+    }
+    prog(to, 'Reference ' + (ri + 1) + '/' + refIds.length + ' rendered');
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
   const E = getEngine(sel), compExport = { ok: [], failed: [], engine: E ? E.id + '@' + E.version : null };
   if (E && typeof E.exportComponent === 'function') {
     prog(96, 'Rendering component HTML…');
@@ -7558,7 +7580,7 @@ async function analyze(sel, ctxForm, dd) {
         rendered++; const isDefault = variant.id === defaultNode.id, name = isDefault ? c.name : c.name + ' / ' + variant.name;
         if (rendered % 5 === 1) prog(96, 'Component HTML ' + rendered + '/' + totalHtml);
         try {
-          const r = await E.exportComponent(variant, tokMap, { matchColorsByValue: sel.refMatchColors !== false, embedImages: true }, classNames);
+          const r = await withTimeout(E.exportComponent(variant, tokMap, { matchColorsByValue: sel.refMatchColors !== false, embedImages: true }, classNames), ENGINE_RENDER_TIMEOUT_MS, 'Component "' + name + '"');
           compExport.ok.push({ id: isDefault ? c.id : c.id + '.variant.' + slug(variant.id), name, figmaId: isDefault ? c.figmaId : variant.id, nodeId: variant.id, variantOf: isDefault ? null : c.figmaId, isDefault, className: r.className, html: r.html, css: r.css, w: r.width, h: r.height, nodes: r.nodes, vars: r.vars, meta: r.metadata || null });
         } catch (e) { compExport.failed.push({ id: isDefault ? c.id : c.id + '.variant.' + slug(variant.id), name, figmaId: variant.id, reason: String((e && e.message) || e) }); }
         if (rendered % 5 === 0) await new Promise(res => setTimeout(res, 0));
@@ -7656,4 +7678,4 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
     else if (msg.type === 'close') figma.closePlugin();
   } catch (e) { post('error', { message: String((e && e.message) || e) }); }
 };
-if (typeof module !== 'undefined') module.exports = { sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+if (typeof module !== 'undefined') module.exports = { sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
