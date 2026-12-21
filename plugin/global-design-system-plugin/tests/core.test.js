@@ -67,11 +67,11 @@ t('missing component: user can include or continue anyway; remote cannot be incl
 });
 
 // ---- Output
-t('generator: dependency marked, context rendered, max 6 md files', () => {
+t('generator: dependency marked, context rendered, bounded Markdown files', () => {
   const tok = { id: 'token.color.primary', figmaId: 'a', name: 'color.primary', category: 'color', categorySource: 'type', role: 'primitive', origin: 'dependency', requiredBy: ['Button'], usedBy: [], modes: { Light: { status: 'resolved', value: '#000000', chain: [] } } };
   const M = { fileName: 'f', pages: ['P'], tokens: [tok], styles: { text: [], paint: [], effect: [] }, components: [], screens: [], collections: [], sections: {}, depPolicy: 'auto_include', depSummary: { tokens: 1, components: 0 },
     context: buildContext({ product: 'Acme' }, ['x']), validation: { dims: [], issues: [], overall: null, errors: 0, warnings: 0, info: 0 } };
-  const f = gen(M, 'standard', [], []); assert.ok(f.filter(x => x.path.endsWith('.md')).length <= 6);
+  const f = gen(M, 'standard', [], []); assert.ok(f.filter(x => x.path.endsWith('.md')).length <= 10);
   assert.ok(!/\(dependency\)/.test(f.find(x => x.path === 'tokens.md').content), 'label dropped when every token is a dependency'); assert.match(f.find(x => x.path === 'design.md').content, /Product: Acme/);
 });
 
@@ -85,7 +85,7 @@ t('auto mode: figma facts + marked inference, no user claims', () => {
   const C = buildContext({ notes: 'Internal admin tool' }, ['f'], [{ statement: 'Platform may include mobile', confidence: 0.6, evidence: ['3 of 3 frames are 480px wide or less'] }]);
   assert.equal(C.inferences.length, 1); assert.equal(C.inferences[0].source, 'inference'); assert.deepEqual(C.notes, ['Internal admin tool']); assert.equal(C.users.length, 0);
 });
-t('content pack: content.md only when requested; unknowns stay unknown; max 7 md files', () => {
+t('content pack: content.md only when requested; unknowns stay unknown; bounded Markdown files', () => {
   const M = base(); M.context = buildContext({ product: 'Acme' }, ['x']);
   const defaultFiles = gen(M, 'standard', [], []);
   assert.ok(!defaultFiles.some(f => f.path === 'content.md'));
@@ -93,7 +93,7 @@ t('content pack: content.md only when requested; unknowns stay unknown; max 7 md
   M.contentPack = true; const files = gen(M, 'standard', [], []);
   const c = files.find(f => f.path === 'content.md').content;
   assert.match(c, /Name: Acme/); assert.match(c, /## To complete[\s\S]*Users/); assert.match(c, /Guidance for continuing/); assert.ok(!/_Not provided\._\n\n## Goals/.test(c), 'no empty headings');
-  assert.ok(files.filter(f => f.path.endsWith('.md')).length <= 7); assert.ok(!files.some(f => f.path === 'typography.md'));
+  assert.ok(files.filter(f => f.path.endsWith('.md')).length <= 11); assert.ok(!files.some(f => f.path === 'typography.md'));
   assert.match(files.find(f => f.path === 'design.md').content, /`\.text-h1`/);
   assert.ok(gen(M, 'minimal', [], []).some(f => f.path === 'content.md'));
 });
@@ -140,15 +140,15 @@ t('prompt: semantic tokens preferred, missing data says Not provided, never inve
 t('prompt: RTL adds mirroring requirement; accessibility can be turned off', () => {
   assert.match(buildPrompt({ direction: 'RTL' }, pdata), /RTL: mirror/); assert.ok(!/Accessibility:/.test(buildPrompt({ a11y: false }, pdata)));
 });
-// ---- Package: styles-only file, reference.md, 6 md files
-t('package: styles-only file still produces tokens.md; reference.md only when frames exist; ≤ 7 md files', () => {
+// ---- Package: styles-only file, reference.md, bounded Markdown files
+t('package: styles-only file still produces tokens.md; reference.md only when frames exist; bounded Markdown files', () => {
   const M = base(); M.tokens = []; M.styles = { text: [], paint: [{ name: 'Brand', value: '#FF0000', origin: 'library' }], effect: [{ name: 'Shadow/1', value: 'DROP_SHADOW 0 4 8 0 #00000040', origin: 'local' }] };
   M.context = buildContext({}, []); M.contentPack = true; M.icons = [{ name: 'Icon/Arrow', kind: 'component', w: 24, h: 24, confidence: 0.9, evidence: ['x'], usedIn: ['Home'], svg: '' }]; M.refs = [];
   let f = gen(M, 'standard', [], []); const tk = f.find(x => x.path === 'tokens.md').content;
   assert.match(tk, /Paint styles/); assert.match(tk, /library/); assert.match(tk, /Effect styles/);
   assert.match(f.find(x => x.path === 'components.md').content, /## Icons/); assert.ok(!f.some(x => x.path.startsWith('reference/')));
   M.refs = [{ id: '1:1', name: 'Home', page: 'P', w: 390, h: 844, nodes: 3, truncated: false, body: '<div data-name="Home" style="width:390px"></div>', links: [], fonts: {}, vars: [] }];
-  f = gen(M, 'standard', [], []); const md = f.filter(x => x.path.endsWith('.md')); assert.ok(md.length <= 7); assert.ok(md.some(x => x.path === 'content.md') && md.some(x => x.path === 'ai-control.md'));
+  f = gen(M, 'standard', [], []); const md = f.filter(x => x.path.endsWith('.md')); assert.ok(md.length <= 11); assert.ok(md.some(x => x.path === 'content.md') && md.some(x => x.path === 'ai-control.md'));
   assert.ok(f.some(x => x.path === 'reference/Home.html') && !f.some(x => x.path === 'reference/index.html'), 'one file per frame and no index'); assert.ok(gen(M, 'minimal', [], []).some(x => x.path === 'content.md'));
 });
 t('auto content: product name comes from file name as figma fact, not a user claim', () => {
@@ -437,12 +437,36 @@ t('package lint: manifest/token mismatches and omitted mode selectors fail packa
 t('package quality: realistic file has no literal values or package-integrity findings, but warnings prevent a perfect self-check', () => {
   const core = require('../src/core.js'), M = require('./fixture-realistic.js')(), f = core.gen(M, 'standard', [], []), by = p => (f.find(x => x.path === p) || {}).content || '';
   assert.equal(M.lint.score, 95, JSON.stringify(M.lint.checks.filter(c => !c.pass))); assert.deepEqual(M.lint.findings, []);
-  const md = f.filter(x => /\.md$/.test(x.path)); assert.ok(md.length <= 7); assert.ok(md.reduce((a, x) => a + Math.ceil(x.content.length / 4), 0) < 12000, 'total Markdown stays under 12k tokens');
+  const md = f.filter(x => /\.md$/.test(x.path)); assert.ok(md.length <= 11); assert.ok(md.reduce((a, x) => a + Math.ceil(x.content.length / 4), 0) < 12000, 'total Markdown stays under 12k tokens');
   const comp = by('components.md'); assert.ok((comp.match(/^\| (vuesax|Unnamed)/gm) || []).length <= 80, 'icon library is not dumped'); assert.match(comp, /Icon pack: Iconsax \(inferred/); assert.match(comp, /## hero section \(2\)/); assert.match(comp, /## next&pervie bt \(2\)/);
   assert.match(by('tokens.css'), /--space-16: 16px;/); assert.match(by('tokens.css'), /--radius-12: 12px;/); assert.ok(!/\d\.\d{4,}/.test(by('tokens.css') + by('design.md')), 'no float noise');
   assert.match(by('design.md'), /### Read order/); assert.ok(!/Frame "/.test(by('design.md')) && !/Frame 21472/.test(by('content.md')), 'no generic frame names'); assert.match(by('content.md'), /26 icon sheet\(s\) were recognized/);
   assert.match(by('design.md'), /desktop|web or desktop/); assert.match(by('validation.md'), /Package self-check: 95 \/ 100/); assert.match(by('validation.md'), /## Fix first/);
   const css = comp.split('```css').slice(1).map(b => b.split('```')[0]).join('\n').replace(/\/\*.*?\*\//g, ''); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), 'no literal colors in Spec CSS'); assert.ok(!/(padding|gap|radius)[^;]*\d+px/.test(css), 'no literal spacing in Spec CSS');
+});
+t('agent package: mode-aware catalog, readiness, reusable variants and portable verifier', () => {
+  const core = require('../src/core.js'), build = require('./fixture-golden.js');
+  for (const mode of ['minimal', 'standard', 'full', 'agent']) {
+    const files = gen(build(), mode, [], []), byPath = new Map(files.map(f => [f.path, f.content]));
+    const context = JSON.parse(byPath.get('agent/context.json'));
+    assert.ok(byPath.has('AGENTS.md') && byPath.has('SKILL.md'));
+    context.resources.forEach(p => assert.ok(byPath.has(p), mode + ' catalog points to missing ' + p));
+    assert.equal(context.references.find(r => r.name === 'Settings').width, 1440);
+    assert.equal(byPath.has('scripts/verify.mjs'), mode === 'full' || mode === 'agent');
+    if (mode !== 'minimal') {
+      assert.equal(context.components[0].variants[0].id, 'v:medium');
+      assert.ok(byPath.has(context.components[0].variants[0].file));
+      assert.ok(byPath.has('guides/component-reuse.md'));
+    }
+  }
+  const broken = build(), primary = broken.tokens.find(t => t.name === 'Color/Primary');
+  primary.modes.Light = { status: 'unresolved', aliasId: 'remote:missing', chain: [] };
+  primary.modes.Dark = { status: 'unresolved', aliasId: 'remote:missing', chain: [] };
+  broken.validation = core.validate(broken, []);
+  const out = gen(broken, 'full', [], []), context = JSON.parse(out.find(f => f.path === 'agent/context.json').content);
+  assert.equal(context.readiness.status, 'blocked');
+  assert.equal(context.unavailableTokens.find(t => t.figmaId === primary.figmaId).unavailableModes[0].aliasId, 'remote:missing');
+  assert.ok(broken.lint.findings.some(f => f.code === 'CSS_TOKEN_UNDEFINED'), 'commented-out declarations are unavailable');
 });
 t('package quality: lint catches real defects', () => {
   const core = require('../src/core.js'), M = require('./fixture-realistic.js')(), f = core.gen(M, 'standard', [], []);

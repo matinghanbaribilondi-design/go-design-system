@@ -69,7 +69,12 @@ function compareArchive(intended, archive) {
   ['SKILL.md', 'design.md', 'tokens.css', 'manifest.json', 'metadata/token-map.json', 'components/index.json', 'reference/index.json', 'validation-report.json'].forEach(file => assert.ok(archive.has(file), 'required package file ' + file));
   assert.equal(verifyPackage(temp).errors, 0);
   const golden = tree(path.join(__dirname, 'fixtures', 'golden-package'), '');
-  Object.entries(golden).forEach(([file, content]) => assert.equal(archive.get(file).toString('utf8'), content, 'stable output differs: ' + file));
+  const modeSpecific = new Set(['AGENTS.md', 'SKILL.md', 'agent/context.json', 'design.md', 'validation.md']);
+  Object.entries(golden).filter(([file]) => !modeSpecific.has(file)).forEach(([file, content]) => assert.equal(archive.get(file).toString('utf8'), content, 'stable output differs: ' + file));
+  const agentContext = JSON.parse(archive.get('agent/context.json').toString('utf8'));
+  assert.equal(agentContext.packageMode, 'full');
+  assert.ok(agentContext.resources.includes('scripts/verify.mjs'));
+  assert.ok(archive.has('AGENTS.md') && archive.has('scripts/verify.mjs'));
   fs.rmSync(temp, { recursive: true, force: true });
   console.log('ZIP round-trip passed: ' + archive.size + ' files');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -103,12 +103,14 @@ The following structure defines the target package contract.
 global-design-system/
 │
 ├── manifest.json
+├── AGENTS.md
 ├── SKILL.md
 ├── ai-control.md
 ├── design.md
 ├── content.md
 ├── tokens.css
 ├── components.css
+├── agent/context.json
 │
 ├── components/
 │   ├── index.json
@@ -171,6 +173,8 @@ global-design-system/
 The following files are required for a complete package:
 
 - `manifest.json`
+- `AGENTS.md`
+- `agent/context.json`
 - `SKILL.md`
 - `ai-control.md`
 - `design.md`
@@ -224,6 +228,8 @@ It must describe:
 The manifest must not contain its own cryptographic hash because that creates a self-reference problem.
 
 ## 4.2 SKILL.md
+
+The v2.0 agent-delivery extension (decision D8) adds a generated `AGENTS.md` execution entrypoint and `agent/context.json` readiness/catalog to every package. The Skill routes to the relevant resources, while `ai-control.md` retains responsibility for creativity constraints. Standard packages include focused reuse, visual-fidelity and page-generation guides. Full packages include a portable verifier. See the current [v2 architecture decisions](plugin/global-design-system-plugin/docs/v2-architecture-decisions.md) for mode-specific behavior and acceptance evidence.
 
 `SKILL.md` explains how an AI agent should discover and use the exported package.
 

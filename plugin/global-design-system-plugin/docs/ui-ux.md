@@ -12,13 +12,13 @@
 ```text
 Step 0: Source
 Step 1: References
-Step 2: Build
+Step 2: Review & build
 Step 3: Download
 ```
 
 - نوار چهار مرحله‌ای همیشه Step جاری را نشان می‌دهد.
 - Stepهای گذرانده‌شده قابل کلیک‌اند.
-- Back در Step 0 و هنگام Build غیرفعال است.
+- در شروع، Back غیرفعال است. هنگام ساخت، Stop export کار را در اولین فرصت بین دو بخش متوقف می‌کند.
 - Continue در Step 0 تا انتخاب حداقل یک Page غیرفعال است.
 - Step 3 نوار پایین را مخفی می‌کند.
 
@@ -56,7 +56,7 @@ Step 3: Download
 - Styleها
 - Iconها
 
-کامپوننت‌ها به انتخاب کاربر وابسته نیستند و از همهٔ صفحات استخراج می‌شوند؛ این تصمیم در UI نیز نوشته شده است.
+به‌صورت پیش‌فرض کامپوننت‌های صفحه‌های انتخابی و وابستگی‌های محلی مرتبط بررسی می‌شوند. گزینهٔ Include components from all pages برای استخراج کتابخانهٔ کامل است.
 
 ### 4.2 لیست
 
@@ -144,6 +144,8 @@ Step 3: Download
 
 ### 6.2 کارت Reference
 
+هر نوبت تا ۱۸ کارت نمایش داده می‌شود. در جست‌وجو، Select all فقط نتایج منطبق را اضافه می‌کند.
+
 هر کارت:
 
 - Preview تصویری
@@ -193,14 +195,16 @@ Reload همان Step را ترک نمی‌کند:
 
 دو گزینه:
 
-- `Standalone` — پیش‌فرض
+- `Standalone` — مستقل
 - `Shared tokens.css`
 
 Shared فقط پس از بررسی Core فعال می‌شود؛ در غیر این صورت Fallback صریح رخ می‌دهد.
 
 ---
 
-## 7. Step 2 — Build
+## 7. Step 2 — Review & build
+
+مرور تنظیمات پیش از ساخت شامل صفحه‌ها، محدودهٔ کامپوننت‌ها، سطح خلاقیت و روش CSS است. ساخت با Build package شروع می‌شود. زمان سپری‌شده و ۲۴ پیام اخیر قابل مشاهده‌اند.
 
 ### 7.1 Layout
 
@@ -343,7 +347,7 @@ Screenreader روی Canvas خود Figma خارج از کنترل Plugin است. 
 | Reference فقط Evidence | جلوگیری از اینکه Agent Layout را با Token Value اشتباه بگیرد |
 | Full View دو محوره | Frameهای بلند/عریض باید کامل بررسی شوند |
 | Reload در همان Step | عدم از دست دادن Selection هنگام تغییر فایل |
-| Standalone پیش‌فرض | Reference قاطع و مستقل |
+| Shared پیش‌فرض رابط | Reference قاطع و مستقل |
 | Shared Optional | کاهش تکرار با پذیرش وابستگی به Package |
 | Progress Label | جلوگیری از برداشت Freeze در Renderهای سنگین |
 | Timeout | تضمین اینکه یک Frame معیوب کل Build را متوقف نکند |

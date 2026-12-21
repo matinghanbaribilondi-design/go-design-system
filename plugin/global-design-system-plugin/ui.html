@@ -76,6 +76,81 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scro
 @media(min-width:1000px){.app{max-width:1180px}.ref-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .hide{display:none!important}
 @media(max-width:600px){.app{padding:0 16px}.intro{padding-top:18px}.steps{gap:6px}.step{gap:5px;font-size:10px}.step-line{min-width:6px}.num{width:20px;height:20px;font-size:10px}.ref-grid{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column;gap:5px}.toolbar .search{max-width:none}.foot-note{max-width:140px}.ring{width:128px;height:128px}}
+.complete-inner{max-width:660px;text-align:left}.complete{padding-top:0}.complete p{margin:0;max-width:none;line-height:1.55}
+.report,.handoff{padding:15px;border-radius:12px;margin-bottom:12px;border:1px solid var(--line);background:var(--surface)}
+.report{display:flex;align-items:flex-start;gap:12px;--tone:#21704b;--wash:#def5e9}
+.report[data-state="blocked"],.report[data-state="unavailable"]{--tone:#9a3037;--wash:#ffe3e5}
+.report[data-state="review"]{--tone:#895008;--wash:#ffefcd}
+.report h2{color:var(--tone);font-size:17px}.success-icon{background:var(--wash);color:var(--tone);width:32px;height:32px;border:0;margin:0;flex:none;font-size:14px;font-weight:700}
+#gaps{padding-left:16px;margin:8px 0 0;font-size:12px;line-height:1.6;overflow-wrap:anywhere}#gaps:empty{display:none}
+.handoff{background:white}.handoff label{font-weight:600}.handoff .toolbar{margin:9px 0}.handoff select,#fileSearch{flex:1;min-width:0;max-width:none}
+#brief{display:block;width:100%;font-family:inherit;font-size:12px;line-height:1.5;border:0;resize:vertical;color:var(--muted);background:var(--surface);padding:9px;border-radius:6px}
+.completion-actions{position:sticky;bottom:0;background:white;padding:12px 0;border-top:1px solid var(--line);justify-content:flex-end}
+.file-list{max-height:215px;margin-bottom:8px}.file-row .fp{font-family:monospace}
+@media(max-width:550px){.app{padding:0 14px}.toolbar,.panel-head{flex-wrap:wrap}.search{min-width:100px;flex:1}.step{gap:4px}.steps{gap:5px}.file-pill{max-width:38%}.intro{padding-top:14px}.top{height:48px}}
+/* Local Beautiful UI-inspired surfaces. The iframe has no external dependencies. */
+:root{--bg:#fafafa;--surface:#fff;--subtle:#f2f3f5;--text:#202226;--muted:#62666c;--faint:#767b84;--line:#e9eaec;--border:#dcdee2;--accent:#2279de;--tint:#edf5ff;--success:#138550;--danger:#bf393c;--radius:12px;--card:0 0 0 1px #1118270a,0 2px 4px #11182706,0 8px 18px #11182705,0 18px 46px #11182704;--mono:ui-monospace,Consolas,monospace}
+[hidden]{display:none!important}
+.app{display:grid;max-width:none;padding:0;grid-template-columns:186px minmax(0,1fr);grid-template-rows:54px minmax(0,1fr) auto}
+.top{grid-column:1/-1;background:white;height:auto;padding:0 20px}
+.mark{background:var(--text);border-radius:8px}.file-pill{background:var(--subtle);padding:5px 10px;border-radius:7px}.dot{background:var(--success)}
+aside{grid-row:2/4;padding:24px 12px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto;background:#f6f7f8}
+.nav-label,.eyebrow,.file-group{font:500 10px/16px var(--mono);letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.nav-label{margin:0 9px 10px}.nav-stats{margin-top:auto;padding-top:24px}
+#inventory>div{display:flex;justify-content:space-between;padding:5px 10px;font-size:12px;text-transform:capitalize;color:var(--muted)}
+#inventory b,.count,#elapsed,#range{font:12px var(--mono);font-variant-numeric:tabular-nums}
+.steps{flex-direction:column;align-items:stretch;gap:4px;border:0;margin:0;padding:0}
+.step{font-size:13px;border-radius:9px;padding:9px;gap:10px;color:var(--muted);font-weight:500;transition:background .15s}
+.step:disabled:not(.active){cursor:default;color:var(--faint)}.step:enabled:hover{background:#eaecef}
+.step-line{display:none}.step.active{background:white;box-shadow:var(--card);cursor:default}
+.num{width:20px;height:20px;border-radius:6px;border:0;background:#e8e9ec;color:var(--muted);font:11px var(--mono)}
+.step.active .num{background:var(--text);color:white}.step.done .num{background:#e0f3e8;color:var(--success)}
+main{display:block;min-width:0;padding:0 clamp(16px,3vw,42px);scrollbar-gutter:stable}
+main>*{max-width:860px;margin-inline:auto}.intro{padding:27px 0 21px}.intro h1{font-size:24px;letter-spacing:-.7px;font-weight:600;outline:none}
+.eyebrow{margin-bottom:5px}.intro p{font-size:13px}.panel.active{animation:appear .2s ease-out;padding-bottom:24px}
+@keyframes appear{from{opacity:.3;transform:translateY(4px)}}
+button,input,select,.item,.ref-card,summary{transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}
+button:active:not(:disabled){transform:scale(.97)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[role=checkbox]:focus-visible,.preview:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toolbar{gap:7px;flex-wrap:wrap;margin-bottom:14px}.toolbar .search{min-width:120px;max-width:none;flex:1}
+.search{height:34px;background:#f0f1f3;border:1px solid transparent;border-radius:9px;box-shadow:inset 0 1px 2px #1118270c;font-size:12px}
+.search:focus{background:white}.toolbar .ref-css{max-width:225px;min-width:184px;background:white;border-color:var(--line)}
+.segments{display:flex;gap:2px;padding:3px;border-radius:10px;background:#eceef0}
+.segments button,.text-btn,.chip{font-family:inherit;font-weight:500;font-size:12px;border:none;background:transparent;color:var(--muted);border-radius:7px;padding:6px 9px}
+.segments [aria-pressed=true]{color:var(--text);background:white;box-shadow:0 1px 4px #12162116}
+.text-btn:hover,.chip:hover{background:#eceef1;color:var(--text)}
+.chip,.count,.tag{font-size:11px;line-height:16px;background:var(--subtle);padding:3px 7px;border-radius:6px;border:none}
+.chip[aria-pressed=true],.tag.rec,.item.selected .mini-icon{color:#155fab;background:var(--tint)}
+.panel-head,.selection{font-size:12px;color:var(--muted);align-items:center;margin-bottom:10px}
+.selection .count{margin-left:auto}
+.list,.review,.adh,.handoff,.packageFiles,.report,.progress-wrap,.ref-card{background:white;box-shadow:var(--card);border-radius:14px;border:1px solid #fff}
+.list{overflow:hidden;padding:4px}.item{padding:9px 11px;min-height:53px;border-radius:9px;border:none;gap:12px}
+.item:hover{background:#f5f6f8}.item-title{font-weight:500;font-size:13px}.item-meta{font-size:11px}.mini-icon{font-size:14px;background:#f4f5f6;border:0;border-radius:8px}
+.check{border-radius:5px;background:white;border-color:#cdd0d5;box-shadow:0 1px 2px #0000000a}.item.selected .check,.ref-card.selected .check{background:var(--accent);border-color:var(--accent)}
+.adh,.packageFiles{padding:0 16px;margin:14px 0}.adh[open],.packageFiles[open]{padding-bottom:14px}
+summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'›';font:19px/1 system-ui;margin-left:auto;color:var(--muted);transition:transform .15s}details[open]>summary:after{transform:rotate(90deg)}
+.adh>p{margin:0 0 18px;font-size:12px}.sl-fill,.sl-mark.pass,.sl-mark.on{background:var(--accent)}.sl-mark.on{box-shadow:0 0 0 4px var(--tint)}.adh-sum{flex-wrap:wrap;gap:6px;font-size:11px;background:#f7f8fa;border:none;padding:9px;margin:8px auto;border-radius:10px}
+.scope{display:flex;gap:10px;color:var(--text);cursor:pointer;padding:7px 3px;font-weight:500}.scope small{display:block;font-weight:400;color:var(--muted);margin-top:4px;font-size:12px}.scope input{accent-color:var(--accent);width:15px;height:15px}
+.ref-grid{gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}.ref-card{padding:12px;position:relative;gap:9px}.ref-card:hover{background:white;box-shadow:0 0 0 1px #cdd1d6,0 5px 14px #0001}
+.ref-card.selected{background:#fff;box-shadow:0 0 0 1.5px var(--accent),0 4px 14px #1c74ee10}.ref-card>.tag{display:none}
+.preview{margin-left:-25px;height:150px;grid-template-rows:minmax(0,1fr);background:repeating-linear-gradient(135deg,#eff0f2 0 1px,#f6f7f8 1px 5px);border:0;border-radius:9px}
+.pimg{grid-template-rows:minmax(0,1fr)}.preview img{object-fit:contain;transition:transform .2s}.preview:hover img{transform:scale(1.025)}
+.pagination,.review-title,.plan-row,.activity{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pagination{margin:16px 0}.review,.progress-wrap{padding:18px;margin:8px auto;max-width:600px}
+.review-title{font-weight:600;padding-bottom:12px}.plan-row{width:100%;padding:14px 8px;background:transparent;border:0;border-top:1px solid var(--line);color:var(--muted);text-align:left}
+.plan-row:hover{background:var(--bg)}.plan-row b{margin-left:auto;color:var(--text);font-weight:500;text-align:right}
+#planNotice:not(:empty){background:#fff5e9;padding:12px;color:#8e531f;border-radius:9px;margin-top:8px;font-size:12px}
+.activity{width:100%;color:var(--muted)}.pixels{display:grid;grid-template-columns:repeat(3,4px);gap:2px}.pixels i{width:4px;height:4px;background:var(--accent);border-radius:1px}
+.running .pixels i{animation:pulse 1s infinite alternate}.pixels i:nth-child(2n){animation-delay:-.4s}.pixels i:nth-child(3n){animation-delay:-.8s}
+@keyframes pulse{from{opacity:.15}to{opacity:1}}
+.ring{width:94px;height:94px;margin:4px 0 14px}.ring .progress{stroke:var(--accent)}.percent strong{font-size:21px}.percent span{font-size:8px}
+.task-list,#trace{width:100%}.task{padding:11px 6px;font-size:12px}.task.current .task-mark{color:var(--accent);border-color:var(--accent)}.task.done .task-mark{background:#e3f6eb;color:var(--success);border:0}
+#trace{text-align:left;color:var(--muted);font-size:12px}#events{max-height:120px;overflow:auto;margin:0;padding-left:28px;font:11px/1.8 var(--mono)}
+.foot,.completion-actions{margin:0;border-top:1px solid var(--line);background:#fff;padding:14px 26px}.foot-note{font-size:12px}
+.btn{height:35px;border-radius:9px;box-shadow:0 1px 3px #0001;border-color:var(--border);font-weight:500}.btn.primary{background:var(--text);border-color:var(--text)}.btn.primary:hover{background:#34373b}
+.complete{align-items:flex-start}.complete-inner{max-width:700px}.report,.handoff{border-color:white}.completion-actions{padding:10px;background:#fff;border-radius:13px;box-shadow:var(--card)}
+#brief{background:var(--subtle);padding:12px;min-height:92px}#copyState{margin-top:9px}
+@media(max-width:790px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:46px auto minmax(0,1fr) auto}aside{grid-row:2;padding:7px 12px;overflow:visible;border:0;border-bottom:1px solid var(--line)}.nav-label,.nav-stats{display:none}.steps{flex-direction:row;justify-content:space-between}.step{font-size:11px;gap:5px;padding:6px}.intro{padding:16px 0}.intro h1{font-size:21px}.toolbar{gap:5px}.text-btn{padding:6px}.foot{padding:10px 16px}.foot-note{max-width:55%}.sl-label span,.sl-label:not(.on) b{display:none}.sl-labels{height:28px}}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -84,27 +159,33 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scro
     <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="10" height="10" rx="2"/><rect x="10.5" y="10.5" width="10" height="10" rx="2"/></svg></span>Global Design System</div>
     <div class="file-pill"><span class="dot" id="fileDot"></span><span id="filePill">Connecting to Figma…</span></div>
   </div>
-  <main>
-    <div class="intro"><div class="eyebrow">Design system builder</div><h1 id="pageTitle">Choose your source</h1><p id="pageDesc">Select what the plugin should read from your current Figma file. Pages come from the file; recommended sources are preselected.</p></div>
+  <aside><div class="nav-label">Export workflow</div>
     <div class="steps" aria-label="Workflow progress">
       <button class="step active" data-step="0" type="button"><span class="num">1</span><span>Source</span></button>
       <i class="step-line" aria-hidden="true"></i>
       <button class="step" data-step="1" type="button"><span class="num">2</span><span>References</span></button>
       <i class="step-line" aria-hidden="true"></i>
-      <button class="step" data-step="2" type="button"><span class="num">3</span><span>Build</span></button>
+      <button class="step" data-step="2" type="button"><span class="num">3</span><span>Review & build</span></button>
       <i class="step-line" aria-hidden="true"></i>
       <button class="step" data-step="3" type="button"><span class="num">4</span><span>Download</span></button>
     </div>
 
+    <div class="nav-stats"><div class="nav-label">In this file</div><div id="inventory"></div></div>
+  </aside>
+  <main>
+    <div class="intro"><div class="eyebrow" id="stepLabel">01 / 04</div><h1 id="pageTitle" tabindex="-1">Choose your source</h1><p id="pageDesc">Select the Figma pages and assets to export.</p></div>
     <section class="panel active" id="panel0">
-      <div class="panel-head"><div><h2>What should we include?</h2><p>Choose pages to read for evidence. The component library is exported from every page automatically.</p></div><div class="count" id="sourceCount">0 sources selected</div></div>
-      <div class="toolbar"><input class="search" id="searchSource" placeholder="Search pages and assets…" aria-label="Search sources"><button class="text-btn" id="srcRecommended" type="button">Recommended</button><button class="text-btn" id="srcAll" type="button">Select all</button></div>
+      <div class="toolbar">
+        <div class="segments" aria-label="Source type"><button id="pagesTab" aria-pressed="true">Pages</button><button id="assetsTab" aria-pressed="false">Assets</button></div>
+        <input class="search" type="search" id="searchSource" placeholder="Search pages…" aria-label="Search sources" aria-keyshortcuts="/">
+        <button class="text-btn" id="srcRecommended" type="button">Recommended</button><button class="text-btn" id="srcAll" type="button">Select all</button>
+      </div>
+      <div class="panel-head"><span id="sourceHint">Include the pages that represent your product.</span><span class="count" id="sourceCount"></span></div>
       <div class="list" id="sourceList"></div>
-      <div class="adh">
-        <div class="eyebrow">Creativity level</div>
-        <h3 class="adh-title">How creative should the AI be?</h3>
-        <p>Choose the right balance between following design system rules and exploring creative ideas.</p>
-        <div class="slider hide" id="adhSlider">
+      <details class="adh">
+        <summary><span>AI creativity</span><span class="chip" id="levelChip">Strict</span></summary>
+        <p>Adjust how much the agent can explore within your system.</p>
+        <div class="slider hide"        <div class="slider hide" id="adhSlider">
           <div class="sl-nums" id="adhNums"></div>
           <div class="sl-track" id="adhTrack" role="slider" tabindex="0" aria-label="How creative should the AI be?" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
             <span class="sl-rail"></span><span class="sl-fill" id="adhFill"></span><span class="sl-marks" id="adhMarks"></span>
@@ -116,20 +197,35 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scro
           <span class="s-div" aria-hidden="true"></span>
           <span class="s-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 20.5l-1.9-5.1L5 13.5l5.1-1.9z"/></svg><span id="adhFree"></span></span>
         </div>
-      </div>
-      <div class="info"><span class="i">ⓘ</span><span><strong>Pages come from this file.</strong> Pick the pages that represent the system, not every exploration. Component HTML and reference frames are rendered by the fig-engine module; tokens and component structure stay separate sources in the output.</span></div>
+      </details>
+      <label class="scope"><input type="checkbox" id="allPages"><span>Include components from all pages<small>Off uses selected pages and their linked dependencies. Recommended for large files.</small></span></label>
     </section>
 
     <section class="panel" id="panel1">
-      <div class="panel-head"><div><h2>Choose reference pages</h2><p>Each selected frame ships as its own HTML file, named after the frame. Frames inside sections are listed.</p></div><div class="count" id="refCount">0 references selected</div></div>
-      <div class="toolbar"><input class="search" id="searchRefs" placeholder="Search reference frames…" aria-label="Search references"><button class="text-btn" id="refsAll" type="button">Select all</button><button class="text-btn" id="refsRecommended" type="button">Recommended</button><button class="text-btn" id="refsNone" type="button">None</button><button class="text-btn" id="refsReload" type="button" title="Re-read the selected pages without leaving this step">↻ Reload</button><select class="search ref-css" id="refCssMode" aria-label="Reference CSS mode"><option value="standalone">Reference CSS: Standalone</option><option value="shared">Reference CSS: Shared tokens.css</option></select></div>
+      <div class="toolbar">
+        <input class="search" id="searchRefs" type="search" placeholder="Search frames…" aria-keyshortcuts="/" aria-label="Search references">
+        <button class="text-btn" id="refsReload" title="Refresh thumbnails and frame names">↻ Reload</button>
+        <select class="search ref-css" id="refCssMode" aria-label="Reference CSS mode"><option value="standalone">Reference CSS: Standalone</option><option value="shared">Reference CSS: Shared tokens.css</option></select>
+      </div>
+      <div class="toolbar selection">
+        <button id="onlySelected" aria-pressed="false" class="chip">Selected only</button>
+        <button class="text-btn" id="refsAll">Select all</button><button class="text-btn" id="refsRecommended">Recommended</button><button class="text-btn" id="refsNone">Clear</button>
+        <span class="count" role="status" id="refCount"></span>
+      </div>
       <div class="ref-grid" id="refGrid"></div>
+      <div class="pagination hide" id="pagination"><button class="btn" id="older">Previous</button><span id="range"></span><button class="btn" id="newer">Next</button></div>
       <div class="empty hide" id="refEmpty">No top-level frames on the selected pages. Go back and add a page with frames.</div>
-      <div class="info"><span class="i">ⓘ</span><span><strong>Reload picks up your edits.</strong> After you add, rename or delete frames on these pages, press Reload — the list and the previews refresh in place, and your selection is kept for the frames that are still there. Reference HTML is visual evidence, not the source of truth for token values; if you don't need examples, select <strong>None</strong>.</span></div>
+      <div class="info">Click a thumbnail to inspect it. Use the checkbox or frame name to select it.</div>
     </section>
 
     <section class="panel" id="panel2">
-      <div class="progress-wrap">
+      <div class="review" id="review">
+        <div class="review-title"><span>Export plan</span><span class="chip">Full package</span></div>
+        <div id="planRows"></div>
+        <div id="planNotice" role="status"></div>
+      </div>
+      <div class="progress-wrap hide" id="buildProgress">
+        <div class="activity"><span class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="elapsed">0.0s</span></div>
         <div class="ring"><svg viewBox="0 0 150 150" aria-label="Build progress"><circle class="track" cx="75" cy="75" r="65"></circle><circle class="progress" id="ringProgress" cx="75" cy="75" r="65"></circle></svg><div class="percent"><strong id="percent">0%</strong><span id="percentLabel">COMPLETE</span></div></div>
         <h2 id="buildTitle">Preparing your design system</h2><p class="progress-sub" id="buildSub">Reading selected Figma sources…</p>
         <div class="task-list" id="taskList">
@@ -139,15 +235,26 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scro
           <div class="task" data-task="3"><span class="task-mark">4</span><span>Rendering references and component HTML with fig-engine</span></div>
           <div class="task" data-task="4"><span class="task-mark">5</span><span>Packaging files for AI agents</span></div>
         </div>
-        <div class="build-msg" id="buildMsg"></div>
+        <details id="trace"><summary>Build activity</summary><ol id="events"></ol></details>
+        <div class="build-msg" role="alert" id="buildMsg"></div>
       </div>
     </section>
 
     <section class="panel" id="panel3">
       <div class="complete"><div class="complete-inner">
-        <div class="success-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 4.5 4.5L19 7"/></svg></div>
-        <h2>Your design system is ready</h2><p id="readySub">The package is organized for AI agents, with token definitions, component data, reference examples and source traceability.</p>
+        <div class="report" id="report"><span class="success-icon" id="statusIcon" aria-hidden="true"></span><div>
+        <h2 id="readyTitle">Your design system is ready</h2><p id="readySub" role="status">The package includes agent instructions, a design-system skill and a readiness report.</p>
+        <ul id="gaps"></ul></div></div>
+        <div class="handoff">
+          <label for="screenChoice">Start an AI task</label>
+          <div class="toolbar"><select class="search" id="screenChoice"></select><button class="btn" type="button" id="copyBrief">Copy instructions</button></div>
+          <textarea id="brief" rows="3" readonly aria-label="Instructions for the AI agent"></textarea>
+          <p id="copyState" role="status">Unzip the package in your project and paste these instructions with your task.</p>
+        </div>
+        <details class="packageFiles"><summary>Package files</summary>
+        <div class="toolbar"><input class="search" type="search" id="fileSearch" placeholder="Find a package file…" aria-label="Filter package files"><span class="count" id="fileCount" role="status"></span></div>
         <div class="file-list" id="fileList"></div>
+        <button type="button" class="text-btn" id="moreFiles" hidden>Show more files</button></details>
         <div class="completion-actions"><button class="btn" id="rebuild" type="button">Build again</button><button class="btn primary" id="download" type="button">Download ZIP ↓</button></div>
       </div></div>
     </section>
@@ -176,26 +283,29 @@ const S = {
   fileName: '', pages: [], collections: [], comps: [], counts: {},
   saved: null, engine: null, steps: [], creativity: 0, adherence: 0,
   selPages: new Set(), selAssets: new Set(['tokens', 'styles']),
-  frames: [], selRefs: new Set(), recommendedRefs: new Set(), refCss: 'standalone', thumbs: {}, refLoaded: false, reloading: false, refNote: '',
+  frames: [], selRefs: new Set(), recommendedRefs: new Set(), refCss: 'shared', thumbs: {}, refLoaded: false, reloading: false, refNote: '',
   progress: 0, progressLabel: '', building: false, built: false, analysis: null,
   files: [], incoming: null, errors: [],
-  srcQuery: '', refQuery: ''
+  srcQuery: '', refQuery: '', assetsTab: false, onlySelected: false, loadingFrames: false
 };
 
 const COPY = [
-  ['Choose your source', 'Select what the plugin should read from your current Figma file. Pages come from the file; recommended sources are preselected.'],
-  ['Choose reference pages', 'Selected frames become standalone HTML examples inside the package, rendered by the fig-engine module.'],
-  ['Building your design system', 'Every step below is driven by real work in Figma, not a timer. You can leave this window open while it runs.'],
-  ['Download the package', 'The package is organized for AI agents, with token definitions, component HTML, reference examples and source traceability.']
+  ['Choose your source', 'Select the pages and assets to include in your design system.'],
+  ['Choose reference pages', 'Choose screens that show your navigation, layout and key interaction states.'],
+  ['Review your export', 'Check the selection and adjust any settings before building.'],
+  ['Download the package', 'Unzip the package and open preview.html to inspect screens and components at fit width or 100%.']
 ];
 
 function setStep(i) {
+  if(i<3 && S.built){ S.built=false;S.files=[];fileRows=[];S.analysis=null; }
   S.step = i;
   S.maxStep = Math.max(S.maxStep, i);
+  if(i!==1 && PREV.io)PREV.io.disconnect();
   if (i !== 1 && PREV.q.length) { PREV.q.forEach(id => PREV.seen.delete(id)); PREV.q = []; }
   document.querySelectorAll('.step').forEach(el => {
     const n = Number(el.dataset.step);
-    el.classList.toggle('active', n === i);
+    el.classList.toggle('active', n === i); el.querySelector('.num').textContent=n<i?'✓':String(n+1);
+    if (n === i) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current');
     el.classList.toggle('done', n < i || (n < S.maxStep && n !== i));
   });
   document.querySelectorAll('.step-line').forEach((el, k) => el.classList.toggle('done', k < i));
@@ -205,42 +315,93 @@ function setStep(i) {
   $('back').disabled = i === 0 || S.building;
   $('next').classList.toggle('hide', i >= 3);
   $('foot').classList.toggle('hide', i >= 3);
-  if (i === 1) loadFrames();
-  if (i === 2) startBuild();
+  $('stepLabel').textContent = '0' + (i + 1) + ' / 04';
+  if (i === 1 && !S.refLoaded) loadFrames(); else if(i===1)drawRefs();
+  if (i === 2) drawPlan();
+  $('pageTitle').focus({preventScroll:true});
   const main = document.querySelector('main');
   if (main) main.scrollTop = 0;
   drawFoot();
 }
 
 function drawFoot() {
-  const n = $('next');
-  if (S.step === 0) { n.textContent = 'References →'; n.disabled = S.selPages.size === 0; $('footNote').textContent = S.selPages.size ? `${S.selPages.size} page(s) and ${S.selAssets.size} asset group(s) selected.` : 'Select at least one page to continue.'; }
-  if (S.step === 1) { n.textContent = 'Build →'; n.disabled = false; const cssMode = S.refCss === 'shared' ? 'shared tokens.css' : 'standalone'; $('footNote').textContent = S.selRefs.size ? `${S.selRefs.size} reference frame(s) · ${cssMode}.` : 'Building without reference frames.'; }
-  if (S.step === 2) { n.textContent = 'Building…'; n.disabled = true; $('footNote').textContent = 'Extraction is running in the plugin sandbox.'; }
+  const n = $('next'), note = $('footNote');
+  $('back').disabled = S.step === 0;
+  $('back').textContent = S.building ? 'Stop export' : 'Back';
+  if (S.step === 0) {
+    n.textContent = 'References →'; n.disabled = !S.selPages.size;
+    note.textContent = S.selPages.size ? S.selPages.size + ' pages · ' + S.selAssets.size + ' asset groups' : 'Select a page to continue.';
+  }
+  if (S.step === 1) {
+    n.textContent = 'Review →'; n.disabled = S.loadingFrames;
+    note.textContent = S.loadingFrames ? 'Reading selected pages…' : S.selRefs.size + ' references · ' + (S.refCss === 'shared' ? 'Shared tokens.css' : 'Standalone CSS');
+  }
+  if (S.step === 2) {
+    n.disabled = S.building || !S.selPages.size;
+    n.textContent = S.building ? 'Building…' : S.errors.length ? 'Try again' : 'Build package →';
+    note.textContent = S.building ? 'Keep this window open.' : 'Your Figma layers stay unchanged.';
+  }
+  document.querySelectorAll('.step').forEach(el => {
+    const k=Number(el.dataset.step);
+    el.disabled=S.building || k===S.step || (k===3 ? !S.built : k>S.maxStep || (k>0 && !S.selPages.size) || (k===2 && !S.refLoaded));
+  });
+}
+function drawPlan(){
+  $('review').classList.remove('hide'); $('buildProgress').classList.add('hide');
+  const level=S.steps[S.creativity], all=$('allPages').checked;
+  const rows=[
+    ['Source pages',S.selPages.size+' of '+S.pages.length,0],
+    ['Components',all?'All pages':'Selected pages + dependencies',0],
+    ['Assets',ASSETS.filter(a=>S.selAssets.has(a.id)).map(a=>a.title).join(', ') || 'None',0],
+    ['AI creativity',level ? level.label : 'Strict',0],
+    ['Reference frames',S.selRefs.size || 'None',1],
+    ['Reference CSS',S.refCss==='shared'?'Shared tokens.css':'Standalone',1]
+  ];
+  $('planRows').innerHTML=rows.map(([k,v,i])=>'<button class="plan-row" data-edit="'+i+'"><span>'+k+'</span><b>'+esc(v)+'</b><span>›</span></button>').join('');
+  $('planRows').querySelectorAll('button').forEach((b,index)=>b.onclick=()=>{
+    setStep(Number(b.dataset.edit));
+    if(index===0 || index===2) $(index===2?'assetsTab':'pagesTab').click();
+    if(index===1)$('allPages').focus();
+    if(index===3){document.querySelector('.adh').open=true;$('adhTrack').focus();}
+    if(index===5)$('refCssMode').focus();
+  });
+  $('planNotice').textContent=[all?'All pages will load. Large libraries can take longer.':'',!S.selAssets.has('tokens')?'Variables are off. Only required dependencies may be included.':'',!S.selRefs.size?'No reference screens selected.':''].filter(Boolean).join(' ');
+}
+let timer, started;
+function stopTiming(){clearInterval(timer);$('buildProgress').classList.remove('running');}
+function recordEvent(label){
+  const list=$('events'); if(!label || list.lastElementChild?.textContent===label)return;
+  const row=document.createElement('li');row.textContent=label;list.appendChild(row);
+  if(list.children.length>24)list.firstElementChild.remove();
+  list.scrollTop=list.scrollHeight;
 }
 
 // ---------- Step 1: source ----------
 function pageRow(p) {
   const sel = S.selPages.has(p.id);
   const tag = p.recommendation === 'Recommended' ? '<span class="tag rec">Recommended</span>' : p.recommendation === 'Excluded' ? '<span class="tag">Excluded</span>' : '<span class="tag">Review</span>';
-  return `<div class="item ${sel ? 'selected' : ''}" data-kind="page" data-id="${esc(p.id)}"><span class="check"></span><span class="mini-icon">▦</span><div class="item-main"><div class="item-title">${esc(p.name)}</div><div class="item-meta">Page · ${p.frames} frame(s) or section(s) · ${p.components} component(s)</div></div>${tag}</div>`;
+  return `<div class="item ${sel ? 'selected' : ''}" role="checkbox" tabindex="0" aria-checked="${sel}" data-kind="page" data-id="${esc(p.id)}"><span class="check"></span><span class="mini-icon">▦</span><div class="item-main"><div class="item-title">${esc(p.name)}</div><div class="item-meta">${p.frames == null ? "Figma page" : p.frames+" frames or sections"}</div></div>${tag}</div>`;
 }
 function assetRow(a) {
   const sel = S.selAssets.has(a.id), n = a.id === 'tokens' ? S.counts.variables : a.id === 'styles' ? S.counts.styles : a.id === 'components' ? S.counts.components : null;
   const meta = n == null ? a.meta : `${a.meta} · ${n} available`;
-  return `<div class="item ${sel ? 'selected' : ''}" data-kind="asset" data-id="${a.id}"><span class="check"></span><span class="mini-icon">${a.icon}</span><div class="item-main"><div class="item-title">${esc(a.title)}</div><div class="item-meta">${esc(meta)}</div></div><span class="tag ${a.rec ? 'rec' : ''}">${a.rec ? 'Recommended' : 'Optional'}</span></div>`;
+  return `<div class="item ${sel ? 'selected' : ''}" role="checkbox" tabindex="0" aria-checked="${sel}" data-kind="asset" data-id="${a.id}"><span class="check"></span><span class="mini-icon">${a.icon}</span><div class="item-main"><div class="item-title">${esc(a.title)}</div><div class="item-meta">${esc(meta)}</div></div><span class="tag ${a.rec ? 'rec' : ''}">${a.rec ? 'Recommended' : 'Optional'}</span></div>`;
 }
 function drawSources() {
   const q = S.srcQuery.toLowerCase();
   const pages = S.pages.filter(p => !q || p.name.toLowerCase().includes(q));
   const assets = ASSETS.filter(a => !q || (a.title + ' ' + a.meta).toLowerCase().includes(q));
-  $('sourceList').innerHTML = pages.map(pageRow).join('') + (assets.length ? `<div class="file-group">Design-system assets</div>` + assets.map(assetRow).join('') : '');
-  $('sourceCount').textContent = `${S.selPages.size} page(s) · ${S.selAssets.size} asset group(s)`;
+  $('sourceList').innerHTML = (S.assetsTab ? assets.map(assetRow) : pages.map(pageRow)).join('') || '<div class="empty">'+(S.loaded?'No results':'Reading page names…')+'</div>';
+  $('pagesTab').setAttribute('aria-pressed',String(!S.assetsTab));$('assetsTab').setAttribute('aria-pressed',String(S.assetsTab));
+  $('sourceHint').textContent = S.assetsTab ? 'Choose what to export alongside components.' : 'Only selected pages load when you continue.';
+  $('sourceCount').textContent = (S.assetsTab?S.selAssets.size:S.selPages.size)+' selected';
   document.querySelectorAll('#sourceList .item').forEach(el => el.onclick = () => {
     const id = el.dataset.id;
     if (el.dataset.kind === 'page') { if (S.selPages.has(id)) S.selPages.delete(id); else S.selPages.add(id); resetRefs(); }
     else { if (S.selAssets.has(id)) S.selAssets.delete(id); else S.selAssets.add(id); }
-    drawSources(); drawFoot();
+    const selected=(el.dataset.kind==='page'?S.selPages:S.selAssets).has(id);
+    el.setAttribute('aria-checked',String(selected));el.classList.toggle('selected',selected);
+    $('sourceCount').textContent=(S.assetsTab?S.selAssets.size:S.selPages.size)+' selected';drawFoot();
   });
   drawFoot();
 }
@@ -257,6 +418,7 @@ function drawAdherence() {
   $('adhLabels').innerHTML = steps.map(s => `<span class="sl-label${s.position === cur ? ' on' : ''}${edge(s.position)}" style="left:${pct(s.position)}"><b>${esc(s.label)}</b><span>${s.creativity}% Creative freedom</span></span>`).join('');
   $('adhFill').style.width = pct(cur);
   const st = steps[cur];
+  $('levelChip').textContent=st.label+' · '+st.creativity+'%';
   $('adhRule').textContent = 'Hard design-system constraints enforced';
   $('adhFree').textContent = st.creativity + '% creative freedom';
   const track = $('adhTrack');
@@ -278,10 +440,12 @@ function posFromX(clientX) {
 }
 
 // ---------- Step 2: references ----------
-function resetRefs() { S.frames = []; S.selRefs.clear(); S.thumbs = {}; S.refLoaded = false; S.reloading = false; S.refNote = ''; PREV.q = []; PREV.seen = new Set(); PREV.busy = 0; for (const k in FULL) delete FULL[k]; }
+let frameRequest=0, framePage=0;
+function resetRefs() { frameRequest++; framePage=0; S.loadingFrames=false; S.onlySelected=false; S.frames = []; S.selRefs.clear(); S.thumbs = {}; S.refLoaded = false; S.reloading = false; S.refNote = ''; PREV.q = []; PREV.seen = new Set(); PREV.busy = 0; for (const k in FULL) delete FULL[k]; }
 function loadFrames() {
   if (!S.selPages.size) { S.frames = []; drawRefs(); return; }
-  send('frames', { pageIds: [...S.selPages], compNames: S.comps.slice(0, 60).map(c => c.name), counts: { components: S.counts.components || 0, tokens: S.counts.variables || 0, styles: S.counts.styles || 0 } });
+  S.loadingFrames=true;drawFoot();$('refCount').textContent='Loading…';
+  send('frames', { compact:true, requestId: ++frameRequest, pageIds: [...S.selPages], compNames: S.comps.slice(0, 60).map(c => c.name), counts: { components: S.counts.components || 0, tokens: S.counts.variables || 0, styles: S.counts.styles || 0 } });
 }
 function previewHtml(id) {
   const t = S.thumbs[id];
@@ -293,7 +457,7 @@ const zoomBtnHtml = (id, name) => `<button class="zoom" type="button" data-zoom=
 function refCard(f) {
   const sel = S.selRefs.has(f.id);
   const meta = `${esc(f.page)} · ${f.w}×${f.h}${f.instances != null ? ' · ' + f.instances + ' instance(s)' : ''}`;
-  return `<div class="ref-card ${sel ? 'selected' : ''}" data-id="${esc(f.id)}"><span class="check"></span><div class="item-main"><h3>${esc(f.name)}</h3><p>${meta}</p><div class="preview" data-preview="${esc(f.id)}" role="button" tabindex="0" aria-label="Open the full view of ${esc(f.name)}"><span class="pimg">${previewHtml(f.id)}</span>${zoomBtnHtml(f.id, f.name)}</div></div><span class="tag">Frame</span></div>`;
+  return `<div class="ref-card ${sel ? 'selected' : ''}" role="checkbox" tabindex="0" aria-checked="${sel}" data-id="${esc(f.id)}"><span class="check"></span><div class="item-main"><h3>${esc(f.name)}</h3><p>${meta}</p><div class="preview" data-preview="${esc(f.id)}" role="button" tabindex="0" aria-label="Open the full view of ${esc(f.name)}"><span class="pimg">${previewHtml(f.id)}</span>${zoomBtnHtml(f.id, f.name)}</div></div><span class="tag">Frame</span></div>`;
 }
 const PREV = { q: [], busy: 0, seen: new Set(), io: null };
 function paintPreview(el, url) {
@@ -307,23 +471,22 @@ function wantPreview(id) {
 }
 function pumpPreview() {
   if (S.step !== 1) return;
-  while (PREV.busy < 2 && PREV.q.length) {
+  while (PREV.busy < 1 && PREV.q.length) {
     PREV.busy++;
     send('frame-thumb', { id: PREV.q.shift() });
   }
 }
 function observePreviews() {
   const cards = [...document.querySelectorAll('#refGrid .preview')].filter(el => S.thumbs[el.dataset.preview] === undefined && !PREV.seen.has(el.dataset.preview));
-  if (!cards.length) return;
-  cards.slice(0, 6).forEach(el => wantPreview(el.dataset.preview));
   if (PREV.io) PREV.io.disconnect();
-  if (!('IntersectionObserver' in window)) return;
+  if (!cards.length) return;
+  if (!('IntersectionObserver' in window)) {cards.forEach(el=>wantPreview(el.dataset.preview));return;}
   PREV.io = new IntersectionObserver(entries => entries.forEach(en => {
     if (!en.isIntersecting) return;
     PREV.io.unobserve(en.target);
     wantPreview(en.target.dataset.preview);
-  }), { root: document.querySelector('main'), rootMargin: '320px 0px' });
-  cards.slice(6).forEach(el => PREV.io.observe(el));
+  }), { root: document.querySelector('main'), rootMargin: '70px 0px' });
+  cards.forEach(el => PREV.io.observe(el));
 }
 // ---------- Full view of one frame ----------
 const FULL = {};
@@ -374,14 +537,27 @@ function closeFrameView() {
   VIEW.opener = null;
 }
 function fullThumbArrived(d) {
+  const fullKeys=Object.keys(FULL);if(fullKeys.length>=2)delete FULL[fullKeys[0]];
   FULL[d.id] = d.dataUrl ? { dataUrl: d.dataUrl, pw: d.pw || d.w, ph: d.ph || d.h, w: d.w, h: d.h } : { error: d.error || 'no image returned' };
   if (VIEW.id !== d.id) return;
   VIEW.rec = FULL[d.id];
   paintView();
 }
+function matchingFrames(){
+  const q=S.refQuery.toLowerCase();
+  return S.frames.filter(f=>(!S.onlySelected || S.selRefs.has(f.id)) && (!q || (f.name+' '+f.page).toLowerCase().includes(q)));
+}
 function drawRefs() {
+  PREV.q.forEach(id=>PREV.seen.delete(id));PREV.q=[];
   const q = S.refQuery.toLowerCase();
-  const list = S.frames.filter(f => !q || (f.name + ' ' + f.page).toLowerCase().includes(q));
+  const matches = matchingFrames(), size=18;
+  framePage=Math.min(framePage,Math.max(0,Math.ceil(matches.length/size)-1));
+  const list = matches.slice(framePage*size,framePage*size+size);
+  $('pagination').classList.toggle('hide',matches.length<=size);
+  $('older').disabled=framePage===0;$('newer').disabled=(framePage+1)*size>=matches.length;
+  $('range').textContent=(framePage*size+1)+'–'+(framePage*size+list.length)+' of '+matches.length;
+  $('onlySelected').setAttribute('aria-pressed',String(S.onlySelected));
+  $('refEmpty').textContent=S.onlySelected?'No selected frames match.':q?'No matching frames.':'No frames on the selected pages.';
   $('refGrid').innerHTML = list.map(refCard).join('');
   $('refEmpty').classList.toggle('hide', list.length > 0);
   $('refCount').textContent = S.reloading ? 'Reloading…' : (S.refNote || `${S.selRefs.size} reference(s) selected`);
@@ -394,7 +570,11 @@ function drawRefs() {
   document.querySelectorAll('#refGrid .ref-card').forEach(el => el.onclick = () => {
     const id = el.dataset.id;
     if (S.selRefs.has(id)) S.selRefs.delete(id); else S.selRefs.add(id);
-    drawRefs(); drawFoot();
+    if(S.onlySelected){drawRefs();return;}
+    el.classList.toggle('selected', S.selRefs.has(id));
+    el.setAttribute('aria-checked',String(S.selRefs.has(id)));
+    $('refCount').textContent = S.selRefs.size + ' reference(s) selected';
+    drawFoot();
   });
   observePreviews();
   drawFoot();
@@ -416,10 +596,10 @@ function drawProgress() {
   tasks.forEach(el => {
     const n = Number(el.dataset.task), t = TASKS[n];
     el.classList.remove('current', 'done');
-    if (p >= t[1]) el.classList.add('done');
+    if (p === 100 || p >= t[1]) el.classList.add('done');
     else if (p >= t[0]) el.classList.add('current');
     const mark = el.querySelector('.task-mark');
-    if (mark) mark.textContent = p >= t[1] ? '✓' : String(n + 1);
+    if (mark) mark.textContent = p === 100 || p >= t[1] ? '✓' : String(n + 1);
   });
   const active = TASKS.findIndex(t => p >= t[0] && p < t[1]);
   $('buildSub').textContent = p >= 100 ? 'Done.' : (S.progressLabel || (active >= 0 ? TASKS[active][2] + '…' : 'Starting…'));
@@ -428,10 +608,15 @@ function drawProgress() {
 function startBuild() {
   if (S.building) return;
   if (!S.selPages.size) { setStep(0); return; }
+  $('review').classList.add('hide');$('buildProgress').classList.remove('hide');$('buildProgress').classList.add('running');
+  $('events').replaceChildren(); started=Date.now();$('elapsed').textContent='0.0s';
+  clearInterval(timer);timer=setInterval(()=>{$('elapsed').textContent=((Date.now()-started)/1000).toFixed(1)+'s';},200);
+  $('pageTitle').textContent='Building your design system';$('pageDesc').textContent='Follow the export as each task completes.';
+  S.thumbs={}; PREV.seen.clear(); for(const id in FULL)delete FULL[id]; $('refGrid').replaceChildren();
   S.building = true; S.built = false; S.files = []; S.incoming = {}; S.errors = [];
   S.progress = 0; S.progressLabel = ''; $('buildMsg').classList.remove('show'); $('buildMsg').textContent = ''; $('percentLabel').textContent = 'COMPLETE';
   drawProgress(); drawFoot();
-  send('analyze', { sel: selObj(), ctx: { mode: 'skip' }, dd: { include: [], components: {} } });
+  send('analyze', { compact: true, sel: selObj(), ctx: { mode: 'skip' }, dd: { include: [], components: {} } });
 }
 
 function selObj() {
@@ -446,6 +631,7 @@ function selObj() {
     libStyles: true,
     icons: hasIcons,
     iconSvg: hasIcons,
+    componentScope: $('allPages').checked ? 'all' : 'selected',
     componentIds: null,
     componentHtml: true,
     iconPack: '',
@@ -462,20 +648,49 @@ function selObj() {
 
 // ---------- Step 4: files ----------
 function b64bytes(b) { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
-function sizeOf(f) { const n = f.binary ? f.content.length * 0.75 : new TextEncoder().encode(f.content).length; return n < 1024 ? Math.max(1, Math.round(n)) + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-const TYPE = p => /\.md$/.test(p) ? 'MD' : /\.css$/.test(p) ? 'CSS' : /\.json$/.test(p) ? 'JSON' : /\.html$/.test(p) ? 'HTML' : /\.(png|jpe?g|gif|webp)$/.test(p) ? 'IMG' : /\.svg$/.test(p) ? 'SVG' : /\.(woff2?|ttf|otf)$/.test(p) ? 'FONT' : /\.zip$/.test(p) ? 'ZIP' : 'FILE';
-function fileGroups(files) {
-  const groups = [];
-  const root = files.filter(f => !f.path.includes('/'));
-  const dirs = [...new Set(files.filter(f => f.path.includes('/')).map(f => f.path.split('/')[0]))].sort();
-  if (root.length) groups.push({ name: 'Package root', files: root });
-  dirs.forEach(d => groups.push({ name: d + '/', files: files.filter(f => f.path.startsWith(d + '/')) }));
-  return groups;
+function formatBytes(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+const TYPE = p => (p.split('.').pop() || 'file').slice(0, 5).toUpperCase();
+let fileRows = [], fileLimit = 60;
+function showFiles() {
+  const q = $('fileSearch').value.trim().toLowerCase();
+  const matches = q ? fileRows.filter(f => f.path.toLowerCase().includes(q)) : fileRows;
+  $('fileCount').textContent = Math.min(fileLimit, matches.length) + ' of ' + matches.length;
+  $('moreFiles').hidden = matches.length <= fileLimit;
+  $('fileList').innerHTML = matches.slice(0, fileLimit).map(f => '<div class="file-row"><span class="filetype">' + esc(TYPE(f.path)) + '</span><span class="fp" title="' + esc(f.path) + '">' + esc(f.path) + '</span><small>' + formatBytes(f.bytes) + '</small></div>').join('') || '<div class="file-row">No matching files.</div>';
 }
+$('fileSearch').oninput = () => { fileLimit = 60; $('fileList').scrollTop = 0; showFiles(); };
+$('moreFiles').onclick = () => { fileLimit += 60; showFiles(); };
+function prepareBrief(catalog) {
+  const select = $('screenChoice'), refs = catalog.references || [];
+  select.innerHTML = '<option value="">Choose the closest reference automatically</option>' + refs.map((r, i) => '<option value="' + i + '">' + esc(r.page + ' / ' + r.name + ' (' + r.width + ' x ' + r.height + ')') + '</option>').join('');
+  select.disabled = !refs.length;
+  select.onchange = () => {
+    const r = refs[select.value];
+    const target = r ? 'Use ' + JSON.stringify(r.file) + ' at ' + r.width + ' x ' + r.height + (r.rtl ? ' RTL' : '') + '. Look up screen ID ' + JSON.stringify(r.id) + '. ' : refs.length ? 'Identify the nearest exported screen and explain your choice. ' : 'No reference screen was exported. Report missing evidence. ';
+    $('brief').value = 'Use the extracted design system ' + JSON.stringify(S.fileName) + '. Read AGENTS.md and SKILL.md, check agent/context.json and report relevant gaps first. ' + target + 'Preserve navigation, layout, fonts and modes. Reuse exact variants and tokens.css. Run strict UI verification and compare the render at the source viewport. Report any unverified checks.';
+    $('copyState').textContent = 'Unzip the package in your project and paste these instructions with your task.';
+  };
+  select.onchange();
+}
+$('copyBrief').onclick = async () => {
+  const field = $('brief');
+  try { await navigator.clipboard.writeText(field.value); }
+  catch (_) {
+    field.focus(); field.select();
+    try { if (!document.execCommand('copy')) throw Error(); }
+    catch (_) { $('copyState').textContent = 'Text selected. Press Ctrl+C or Command+C to copy.'; return; }
+  }
+  $('copyState').textContent = 'Copied. Paste with your task in the project containing the extracted package.';
+};
 function drawFiles() {
-  const files = S.files.slice().sort((a, b) => a.path.localeCompare(b.path));
-  $('fileList').innerHTML = fileGroups(files).map(g => `<div class="file-group">${esc(g.name)} · ${g.files.length} file(s)</div>` + g.files.map(f => `<div class="file-row"><span class="filetype">${TYPE(f.path)}</span><span class="fp">${esc(f.path)}</span><small>${sizeOf(f)}</small></div>`).join('')).join('') || '<div class="file-row"><span class="fp">No files generated.</span></div>';
-  const bytes = files.reduce((n, f) => n + (f.binary ? f.content.length * 0.75 : new TextEncoder().encode(f.content).length), 0);
+  const files = S.files, encoder = new TextEncoder();
+  let bytes = 0;
+  fileRows = files.map(f => {
+    const size = f.binary ? Math.floor(f.content.length * 0.75) - (f.content.endsWith('==') ? 2 : f.content.endsWith('=') ? 1 : 0) : encoder.encode(f.content).length;
+    bytes += size;
+    return { path: f.path, bytes: size };
+  }).sort((a, b) => a.path.localeCompare(b.path));
+  $('fileSearch').value = ''; $('fileSearch').oninput();
   const an = S.analysis || {};
   const s = an.summary || {};
   const bits = [`${files.length} files`, bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB'];
@@ -483,6 +698,21 @@ function drawFiles() {
   if (s.components != null) bits.push(`${s.components} components`);
   if (s.componentsHtml != null) bits.push(`${s.componentsHtml} component HTML`);
   if (s.refs != null) bits.push(`${s.refs} references`);
+  const context = files.find(f => f.path === 'agent/context.json');
+  let catalog = {};
+  try { if (context) catalog = JSON.parse(context.content) || {}; } catch (_) { /* report unavailable */ }
+  const readiness = catalog.readiness && catalog.readiness.validation && ['ready','blocked','review'].includes(catalog.readiness.status) ? catalog.readiness : null;
+  S.agentReadiness = readiness;
+  const status = readiness ? readiness.status : 'unavailable';
+  $('report').dataset.state = status;
+  $('statusIcon').textContent = status === 'ready' ? 'OK' : '!';
+  $('gaps').innerHTML = (readiness ? readiness.gaps || [] : ['Missing readiness report. Rebuild before using this package.']).map(g => '<li>' + esc(g) + '</li>').join('');
+  prepareBrief(catalog);
+  $('readyTitle').textContent = status === 'ready' ? 'Your design system is ready' : status === 'blocked' ? 'Design system needs fixes' : 'Design system needs review';
+  $('download').textContent = status === 'blocked' || status === 'unavailable' ? 'Download draft ZIP ↓' : 'Download ZIP ↓';
+  if (readiness) {
+    bits.push(`${readiness.validation.errorCount} errors`, `${readiness.validation.warningCount} warnings`);
+  } else bits.push('Agent readiness unavailable');
   $('readySub').textContent = bits.join(' · ');
   drawFoot();
 }
@@ -501,8 +731,8 @@ function zip(files) {
   return new Blob(parts.concat(cd, [z.buffer]), { type: 'application/zip' });
 }
 function dl(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); }
-$('download').onclick = () => { if (!S.files.length) return; dl(slug(S.fileName) + '-design-system.zip', zip(S.files.map(f => ({ path: f.path, content: f.content, binary: f.binary })))); };
-$('rebuild').onclick = () => { S.built = false; S.building = false; S.files = []; S.incoming = {}; S.analysis = null; $('fileList').innerHTML = ''; $('readySub').textContent = COPY[3][1]; setStep(0); };
+$('download').onclick = () => { if (!S.files.length) return; const draft = !S.agentReadiness || S.agentReadiness.status === 'blocked'; dl(slug(S.fileName) + '-design-system' + (draft ? '-draft' : '') + '.zip', zip(S.files.map(f => ({ path: f.path, content: f.content, binary: f.binary })))); };
+$('rebuild').onclick = () => { S.maxStep=0; S.errors=[]; fileRows = []; $('screenChoice').onchange = null; S.built = false; S.building = false; S.files = []; S.incoming = {}; S.analysis = null; $('fileList').innerHTML = ''; $('readySub').textContent = COPY[3][1]; setStep(0); };
 
 // ---------- Messages ----------
 function handle(m) {
@@ -510,14 +740,16 @@ function handle(m) {
   if (m.type === 'discover') {
     S.loaded = true; S.fileName = d.fileName || 'Figma file'; S.pages = d.pages || []; S.collections = d.collections || []; S.comps = d.comps || []; S.counts = d.counts || {}; S.saved = d.saved || null; S.engine = d.engine || null;
     $('filePill').textContent = S.fileName;
+    $('inventory').innerHTML=['pages','collections','variables','styles'].map(k=>'<div><span>'+k+'</span><b>'+Number(S.counts[k]||0)+'</b></div>').join('');
+    $('allPages').checked=S.saved?.componentScope==='all';
     S.steps = d.steps || [];
-    S.refCss = S.saved && S.saved.refCss === 'shared' ? 'shared' : 'standalone'; $('refCssMode').value = S.refCss;
+    S.refCss = S.saved && S.saved.refCss === 'standalone' ? 'standalone' : 'shared'; $('refCssMode').value = S.refCss;
     const savedLevel = S.saved && S.saved.adherence;
     const remembered = S.steps.findIndex(s => s.adherence === savedLevel);
     if (remembered >= 0) S.creativity = remembered;
     drawAdherence();
     const savedPages = S.saved && Array.isArray(S.saved.pageIds) ? S.saved.pageIds.filter(id => S.pages.some(p => p.id === id)) : null;
-    const initial = savedPages && savedPages.length ? savedPages : S.pages.filter(p => p.recommendation === 'Recommended').map(p => p.id);
+    const initial = savedPages && savedPages.length ? savedPages : d.currentPageId ? [d.currentPageId] : S.pages.filter(p => p.recommendation === 'Recommended').slice(0,1).map(p => p.id);
     S.selPages = new Set(initial);
     if (S.saved) {
       const hasTokens = Array.isArray(S.saved.collectionIds) ? S.saved.collectionIds.length > 0 : true;
@@ -529,13 +761,16 @@ function handle(m) {
     if (!S.engine || !S.engine.available) { $('fileDot').style.background = '#c58a1a'; $('filePill').textContent = S.fileName + ' · engine missing'; }
     drawSources();
   } else if (m.type === 'frames') {
+    if(d.requestId != null && d.requestId!==frameRequest)return;
+    S.loadingFrames=false;
     const first = !S.refLoaded, before = new Map(S.frames.map(f => [f.id, f.name]));
     S.refLoaded = true; S.reloading = false;
     S.frames = d.frames || [];
     S.recommendedRefs = new Set(S.frames.filter(f => f.recommended).map(f => f.id));
     if (first) {
-      const savedRefs = S.saved && Array.isArray(S.saved.refFrameIds) ? S.saved.refFrameIds.filter(id => S.frames.some(f => f.id === id)) : null;
-      S.selRefs = new Set(savedRefs && savedRefs.length ? savedRefs : S.recommendedRefs);
+      const present = new Set(S.frames.map(f=>f.id));
+      const savedRefs = S.saved && Array.isArray(S.saved.refFrameIds) ? S.saved.refFrameIds.filter(id => present.has(id)) : null;
+      S.selRefs = new Set(savedRefs || S.recommendedRefs);
     } else {
       const now = new Map(S.frames.map(f => [f.id, f.name]));
       let added = 0, renamed = 0;
@@ -550,15 +785,18 @@ function handle(m) {
     if (d.size === 'full') { fullThumbArrived(d); }
     else {
       PREV.busy = Math.max(0, PREV.busy - 1);
+      const cached=Object.keys(S.thumbs);
+      if(cached.length>=36){delete S.thumbs[cached[0]];PREV.seen.delete(cached[0]);}
       S.thumbs[d.id] = d.dataUrl || '';
       document.querySelectorAll('#refGrid .preview').forEach(el => { if (el.dataset.preview === d.id) paintPreview(el, S.thumbs[d.id]); });
       pumpPreview();
     }
   } else if (m.type === 'progress') {
-    S.progress = Number(d.value) || 0; S.progressLabel = d.label || ''; drawProgress();
+    recordEvent(d.label);
+    S.progress = Math.max(S.progress,Number(d.value) || 0); S.progressLabel = d.label || ''; drawProgress();
   } else if (m.type === 'analysis') {
     S.analysis = d; S.progress = 98; S.progressLabel = 'Preparing package files'; drawProgress();
-    send('generate', { mode: 'full', rejected: [], rejInf: [], adherence: S.adherence });
+    send('generate', { compact: true, mode: 'full', rejected: [], rejInf: [], adherence: S.adherence });
   } else if (m.type === 'files-begin') {
     S.files = []; S.incoming = {}; S.progress = 99; drawProgress();
   } else if (m.type === 'file') {
@@ -566,12 +804,17 @@ function handle(m) {
   } else if (m.type === 'file-chunk') {
     const k = d.path, rec = S.incoming[k] || (S.incoming[k] = { parts: [], n: d.n, binary: !!d.binary });
     rec.parts[d.i] = d.part;
-    if (rec.parts.filter(x => x != null).length === rec.n) { S.files.push({ path: k, content: rec.parts.join(''), binary: rec.binary }); delete S.incoming[k]; }
+    if ((rec.received = (rec.received || 0) + 1) === rec.n) { S.files.push({ path: k, content: rec.parts.join(''), binary: rec.binary }); delete S.incoming[k]; }
   } else if (m.type === 'files-done') {
-    S.building = false; S.built = true; S.progress = 100; drawProgress(); drawFiles();
-    setTimeout(() => setStep(3), 350);
+    stopTiming(); S.building = false; S.built = true; S.progress = 100; drawProgress(); drawFiles();
+    setStep(3);
+  } else if (m.type === 'export-cancelled') {
+    stopTiming();S.building=false;S.built=false;S.files=[];S.incoming={};S.analysis=null;setStep(2);
+    $('footNote').textContent='Export stopped. Your selections are saved.';
   } else if (m.type === 'error') {
-    S.building = false; S.errors.push(d.message);
+    stopTiming();S.loadingFrames=false;S.reloading=false; S.building = false; S.errors.push(d.message);
+    if(S.step===0){$('footNote').textContent=d.message;return;}
+    if(S.step===1){$('refCount').textContent=d.message;drawFoot();$('next').disabled=true;return;}
     const msg = $('buildMsg'); msg.textContent = 'Build failed: ' + d.message; msg.classList.add('show');
     $('buildTitle').textContent = 'Build stopped'; $('buildSub').textContent = 'Nothing was packaged. Fix the issue and run the build again.';
     $('percentLabel').textContent = 'ERROR';
@@ -586,18 +829,35 @@ window.onmessage = e => { const m = e.data && e.data.pluginMessage; if (m) handl
 document.querySelectorAll('.step').forEach(el => el.onclick = () => {
   const n = Number(el.dataset.step);
   if (S.building) return;
+  if (el.disabled) return;
   if (n <= S.maxStep && n !== 3) setStep(n);
   if (n === 3 && S.built) setStep(3);
 });
 $('next').onclick = () => { if (S.step < 2) setStep(S.step + 1); else if (S.step === 2 && !S.building) startBuild(); };
-$('back').onclick = () => { if (S.step > 0 && !S.building) setStep(S.step - 1); };
+$('back').onclick = () => {
+  if(S.building){$('back').disabled=true;$('back').textContent='Stopping…';send('cancel-export');return;}
+  if(S.step>0)setStep(S.step-1);
+};
 $('searchSource').oninput = e => { S.srcQuery = e.target.value; drawSources(); };
-$('searchRefs').oninput = e => { S.refQuery = e.target.value; drawRefs(); };
-$('srcRecommended').onclick = () => { S.selPages = new Set(S.pages.filter(p => p.recommendation === 'Recommended').map(p => p.id)); S.selAssets = new Set(ASSETS.filter(a => a.rec).map(a => a.id)); resetRefs(); drawSources(); };
-$('srcAll').onclick = () => { S.selPages = new Set(S.pages.map(p => p.id)); S.selAssets = new Set(ASSETS.map(a => a.id)); resetRefs(); drawSources(); };
-$('refsAll').onclick = () => { S.selRefs = new Set(S.frames.map(f => f.id)); drawRefs(); drawFoot(); };
-$('refsRecommended').onclick = () => { S.selRefs = new Set(S.recommendedRefs); drawRefs(); };
-$('refsNone').onclick = () => { S.selRefs = new Set(); drawRefs(); };
+$('searchRefs').oninput = e => { S.refQuery = e.target.value; framePage=0; drawRefs(); };
+for(const tab of ['pagesTab','assetsTab']) $(tab).onclick=()=>{S.assetsTab=tab==='assetsTab';S.srcQuery=$('searchSource').value='';$('searchSource').placeholder=S.assetsTab?'Search assets…':'Search pages…';drawSources();};
+function selectSources(recommended){
+  const items = S.assetsTab?ASSETS:S.pages, selected=new Set(items.filter(a=>!recommended || (S.assetsTab?a.rec:a.recommendation==='Recommended')).map(a=>a.id));
+  if(S.assetsTab)S.selAssets=selected;else{S.selPages=selected;resetRefs();}
+  drawSources();
+}
+$('srcRecommended').onclick=()=>selectSources(true);
+$('srcAll').onclick=()=>selectSources(false);
+$('refsAll').onclick=()=>{matchingFrames().forEach(f=>S.selRefs.add(f.id));drawRefs();};
+$('refsRecommended').onclick=()=>{S.selRefs=new Set(S.recommendedRefs);drawRefs();};
+$('refsNone').onclick=()=>{S.selRefs.clear();S.onlySelected=false;drawRefs();};
+$('onlySelected').onclick=()=>{S.onlySelected=!S.onlySelected;framePage=0;drawRefs();};
+$('older').onclick=()=>{framePage--;drawRefs();document.querySelector('main').scrollTop=0;};
+$('newer').onclick=()=>{framePage++;drawRefs();document.querySelector('main').scrollTop=0;};
+document.addEventListener('keydown',e=>{
+  if(e.key==='/' && S.step<2 && $('viewer').classList.contains('hide') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();$(S.step?'searchRefs':'searchSource').focus();}
+  if((e.key===' ' || e.key==='Enter') && e.target.matches('[role=checkbox]')){e.preventDefault();e.target.click();}
+});
 $('refsReload').onclick = () => { if (S.reloading || S.building) return; S.reloading = true; S.refNote = ''; drawRefs(); loadFrames(); };
 $('refCssMode').onchange = e => { S.refCss = e.target.value === 'shared' ? 'shared' : 'standalone'; drawFoot(); };
 
@@ -656,7 +916,7 @@ $('vStage').onclick = e => { if (e.target === $('vStage')) closeFrameView(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('viewer').classList.contains('hide')) closeFrameView(); });
 
 drawSources(); drawAdherence(); drawProgress(); drawFoot();
-send('discover');
+send('discover', {compact:true});
 </script>
 </body>
 </html>

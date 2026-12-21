@@ -59,7 +59,7 @@ check('ZIP round-trip file count matches its full package plus binary assets', (
 // ---------- 4. package contract lists exactly what is generated ----------
 const contract = read('docs/package-contract.md');
 check('package contract names every generated file of every mode', () => {
-  const documented = new Set([...contract.matchAll(/`([^`\n]+\.(?:md|css|json|html))`/g)].map(m => m[1]));
+  const documented = new Set([...contract.matchAll(/`([^`\n]+\.(?:md|css|json|html|mjs))`/g)].map(m => m[1]));
   const dynamic = /^(?:reference\/(?!index\.json$)[^/]+\.html|reference\/assets\/[^/]+|components\/(?!index\.json$)[^/]+\.html)$/;
   Object.keys(generated).forEach(mode => generated[mode].forEach(file => {
     if (dynamic.test(file)) return;
@@ -83,7 +83,7 @@ check('every repository path mentioned in backticks exists', () => {
   fs.readdirSync(path.join(ROOT, 'docs')).filter(f => f.endsWith('.md')).forEach(f => addDoc('docs/' + f));
   ['benchmark/ai/README.md', 'tests/fixtures/README.md', 'engines/fig-engine/README.md'].forEach(addDoc);
 
-  const skip = /^(?:reference\/|components\/|metadata\/|assets\/|fonts\/|rules\/|src\/plugin\/|src\/generator\/|src\/shared\/|tokens|manifest\.json$|metadata\.json$|validation-report\.json$|icons\.json$|SKILL\.md$|design\.md$|ai-control\.md$|components\.md$|components\.css$|fonts\.css$|content\.md$|validation\.md$|run\.json$|usage\.json$|human-review\.json$|model-review\.json$|\.\.\/|<|\$)/;
+  const skip = /^(?:reference\/|components\/|metadata\/|assets\/|fonts\/|rules\/|agent\/|guides\/|src\/plugin\/|src\/generator\/|src\/shared\/|tokens|manifest\.json$|metadata\.json$|validation-report\.json$|icons\.json$|preview\.html$|AGENTS\.md$|SKILL\.md$|design\.md$|ai-control\.md$|components\.md$|components\.css$|fonts\.css$|content\.md$|validation\.md$|run\.json$|usage\.json$|human-review\.json$|model-review\.json$|\.\.\/|<|\$)/;
   [...docs].forEach(rel => {
     const text = read(rel);
     [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]).forEach(token => {

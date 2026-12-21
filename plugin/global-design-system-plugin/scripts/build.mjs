@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import portableVerifier from './portable-verifier.cjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = new Set(process.argv.slice(2));
@@ -25,7 +26,7 @@ async function buildEngine() {
   let esbuild;
   for (const id of ['esbuild', process.env.ESBUILD_PATH].filter(Boolean)) { try { esbuild = req(id); break; } catch { /* try next */ } }
   if (!esbuild) { console.error('esbuild not found. Run `npm install` (or set ESBUILD_PATH), or use --assemble-only.'); process.exit(1); }
-  const r = await esbuild.build({ entryPoints: [path.join(engineDir, 'adapter.ts')], bundle: true, format: 'iife', globalName: 'FigEngine', target: 'es2019', write: false, loader: { '.json': 'json' }, logLevel: 'warning' });
+  const r = await esbuild.build({ entryPoints: [path.join(engineDir, 'adapter.ts')], bundle: true, minify: true, format: 'iife', globalName: 'FigEngine', target: 'es2019', write: false, loader: { '.json': 'json' }, logLevel: 'warning' });
   fs.mkdirSync(path.dirname(bundlePath), { recursive: true });
   fs.writeFileSync(bundlePath, r.outputFiles[0].text);
   console.log('engine bundle:', path.relative(root, bundlePath), r.outputFiles[0].text.length, 'bytes');
@@ -39,6 +40,10 @@ function assemble() {
     const meta = JSON.parse(fs.readFileSync(path.join(engineDir, 'ENGINE.json'), 'utf8')), b = fs.readFileSync(bundlePath, 'utf8');
     out += '// ===== HTML engine: ' + meta.id + ' v' + meta.version + ' (contract ' + meta.contract + ', sha1 ' + crypto.createHash('sha1').update(b).digest('hex').slice(0, 10) + ') =====\n' + b + '\n';
   }
+  // Keep the verifier as inert text inside the Figma bundle. Escape module
+  // keywords so the plugin's sandbox does not interpret them as module syntax.
+  const verifier = JSON.stringify(portableVerifier()).replace(/\bimport\b/g, '\\u0069mport').replace(/\bexport\b/g, '\\u0065xport');
+  out += '// ===== Portable agent verifier =====\nconst GDS_AGENT_VERIFIER = ' + verifier + ';\n';
   out += '// ===== Core =====\n' + core;
   fs.writeFileSync(path.join(root, 'code.js'), out);
   console.log('code.js assembled:', out.length, 'bytes', args.has('--no-engine') ? '(no engine)' : '(with engine)');

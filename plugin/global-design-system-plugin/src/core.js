@@ -219,15 +219,30 @@ function cssNameMap(tokens) {
   });
   return { byFigma, byName, collisions };
 }
-function tokensCss(M, tokens, only) {
+function tokensCss(M, tokens, only, prepared) {
   tokens = tokens || M.tokens;
-  const N = cssNameMap(tokens), root = [], themes = {}, modeOrder = [];
+  const N = prepared ? prepared.names : cssNameMap(tokens), root = [], themes = {}, modeOrder = [];
+  const available = prepared ? prepared.available : availableTokenIds(tokens);
+  const targets = prepared ? prepared.targets : new Map(tokens.map(t => [t.figmaId, t]));
   let keep = null;
-  if (only) { keep = new Set(only); let ch = true; while (ch) { ch = false; tokens.forEach(t => { if (!keep.has(N.byFigma[t.figmaId])) return; Object.values(t.modes).forEach(r => { const a = r.aliasId ? N.byFigma[r.aliasId] : r.chain && r.chain.length ? N.byName[r.chain[0]] : null; if (a && !keep.has(a)) { keep.add(a); ch = true; } }); }); } }
+  if (only) {
+    keep = new Set(only);
+    const lookup = prepared ? prepared.lookup : new Map(tokens.map(t => [N.byFigma[t.figmaId], t]));
+    // Set iteration visits newly discovered aliases once, including cyclic graphs.
+    keep.forEach(name => {
+      const token = lookup.get(name);
+      if (!token) return;
+      Object.values(token.modes).forEach(r => {
+        const alias = r.aliasId ? N.byFigma[r.aliasId] : r.chain && r.chain.length ? N.byName[r.chain[0]] : null;
+        if (alias) keep.add(alias);
+      });
+    });
+  }
   const L = [];
   if (!only) L.push('/* tokens.css — generated from the Figma file "' + M.fileName + '"', ' * Rules: see design.md > "Rules for AI agents". Use ONLY the variables and .text-* classes below, written exactly.', ' * If a value is missing, follow ai-control.md for the current adherence level. Comments show the exact Figma names. */', '');
-  const allDep = tokens.length > 0 && tokens.every(t => t.origin === 'dependency');
-  const byCol = {}; tokens.forEach(t => (byCol[t.collection] = byCol[t.collection] || []).push(t));
+  const allDep = prepared ? prepared.allDep : tokens.length > 0 && tokens.every(t => t.origin === 'dependency');
+  const selectedTokens = prepared && keep ? [...keep].map(name => prepared.lookup.get(name)).filter(Boolean).sort((a, b) => prepared.order.get(a) - prepared.order.get(b)) : tokens;
+  const byCol = Object.create(null); selectedTokens.forEach(t => (byCol[t.collection] = byCol[t.collection] || []).push(t));
   Object.keys(byCol).sort().forEach(col => {
     const list = byCol[col].filter(t => !keep || keep.has(N.byFigma[t.figmaId])); if (!list.length) return; const modes = Object.keys(list[0].modes);
     root.push('', '  /* ' + col + ' */');
@@ -235,7 +250,11 @@ function tokensCss(M, tokens, only) {
       const valOf = m => {
         const r = t.modes[m]; if (!r || r.status !== 'resolved' || t.type === 'BOOLEAN') return null;
         const alias = r.aliasId ? N.byFigma[r.aliasId] : r.chain && r.chain.length ? N.byName[r.chain[0]] : null;
-        if (alias) return 'var(' + alias + ')';
+        if (alias && (!r.aliasId || available.has(r.aliasId))) {
+          const target = targets.get(r.aliasId);
+          if (!target || t.type !== 'FLOAT' || cssUnit(t) === cssUnit(target)) return 'var(' + alias + ')';
+          if (cssUnit(t) === 'px' && !cssUnit(target)) return 'calc(var(' + alias + ') * 1px)';
+        }
         return cssValue(t, r.value);
       };
       const base = valOf(modes[0]), name = N.byFigma[t.figmaId];
@@ -250,7 +269,12 @@ function tokensCss(M, tokens, only) {
   });
   const DV = !only && M.enriched ? M.enriched.derived : [];
   if (DV.length) { root.push('', '  /* derived from the design (no Figma variable exists for these values) */'); DV.forEach(d => root.push('  ' + d.css + ': ' + d.value + ';')); }
-  const S = only ? { text: [], paint: [], effect: [] } : (M.styles || { text: [], paint: [], effect: [] }), tl = [];
+  const styles = M.styles || { text: [], paint: [], effect: [] };
+  const S = only ? {
+    text: [],
+    paint: styles.paint.filter(s => keep.has('--paint-' + styleSlug(s.name))),
+    effect: styles.effect.filter(s => keep.has('--shadow-' + styleSlug(s.name)))
+  } : styles, tl = [];
   S.text.forEach(s => { const k = '--text-' + styleSlug(s.name); root.push('', '  /* text style: ' + s.name + ' */', '  ' + k + '-family: "' + s.family + '";', '  ' + k + '-size: ' + s.size + 'px;', '  ' + k + '-weight: ' + fontWeightOf(s.fstyle) + ';', '  ' + k + '-line-height: ' + lhCss(s.lineHeight) + ';', '  ' + k + '-letter-spacing: ' + lsCss(s.letterSpacing) + ';');
     tl.push('.text-' + styleSlug(s.name) + ' { /* ' + s.name + ' */\n  font-family: var(' + k + '-family);\n  font-size: var(' + k + '-size);\n  font-weight: var(' + k + '-weight);\n  line-height: var(' + k + '-line-height);\n  letter-spacing: var(' + k + '-letter-spacing);\n' + (/italic/i.test(s.fstyle) ? '  font-style: italic;\n' : '') + '}'); });
   S.paint.forEach(s => { if (s.css) root.push('  --paint-' + styleSlug(s.name) + ': ' + s.css + '; /* paint style: ' + s.name + ' */'); });
@@ -463,9 +487,8 @@ function frameLinks(body, targets) {
   return body.replace(/data-go="([^"]+)"/g, (m, id) => (targets[id] ? 'data-go="' + targets[id] + '"' : m));
 }
 /** One frame, one HTML file. Standalone inlines used tokens; Shared links the canonical tokens.css. */
-function refDoc(M, r, vars, shared) {
-  const fonts = r.fonts || {}, targets = {};
-  refFileNames(M).forEach(x => { targets[x.id] = x.file; });
+function refDoc(M, r, vars, shared, destinations) {
+  const fonts = r.fonts || {}, targets = destinations || Object.fromEntries(refFileNames(M).map(x => [x.id, x.file]));
   const custom = Object.keys(fonts).filter(f => !isGoogleFont(f)).sort();
   const own = {}; custom.forEach(f => { own[f] = fonts[f]; });
   const tokenCss = shared && shared.active ? '<link rel="stylesheet" href="../tokens.css">\n' : '';
@@ -476,18 +499,69 @@ function refDoc(M, r, vars, shared) {
     (custom.length ? '/* Custom fonts are not on Google Fonts: drop ' + custom.map(f => '"' + f + '.woff2"').join(', ') + ' into a fonts/ folder next to this file. */\n' + fontsCss(own) + '\n' : '') +
     '</style>\n</head>\n<body>\n' + frameLinks(r.body, targets) + '\n</body>\n</html>\n';
 }
+// A local viewer keeps frame CSS isolated and measures the original viewport even at Fit zoom.
+function previewHtml(title, screens, variants) {
+  const group = (name, rows) => rows.length ? '<optgroup label="' + name + ' (' + rows.length + ')">' + rows.map(r =>
+    '<option value="' + escH(r.file) + '" data-w="' + (Number(r.width) || 480) + '" data-h="' + (Number(r.height) || 320) + '">' + escH(r.name) + '</option>').join('') + '</optgroup>' : '';
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escH(title)} · Preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;color:#242638;background:#edf0f6;font:14px system-ui}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:white;padding:14px 20px;border-bottom:1px solid #dfe2eb}
+strong{max-width:22vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}select,button,a{font:inherit;border:1px solid #d9deea;background:white;color:inherit;padding:8px 12px;border-radius:8px;text-decoration:none;cursor:pointer}
+select{flex:1;min-width:170px;max-width:530px}output{color:#535d74;margin-inline:auto;font-variant-numeric:tabular-nums}
+button[aria-pressed=true]{background:#4146bc;border-color:#4146bc;color:white}main{overflow:auto;flex:1;padding:20px}
+section{margin:auto;box-shadow:0 6px 22px #20284318;overflow:hidden;background:white}iframe{display:block;transform-origin:top left;border:0}
+</style>
+<header><strong>${escH(title)}</strong><select aria-label="Screen or component">${group('Screens', screens)}${group('Components', variants)}</select>
+<output></output><button aria-pressed="true">Fit width</button><button aria-pressed="false">100%</button><a target="_blank" rel="noopener">Open ↗</a></header>
+<main><section><iframe sandbox title="Design preview"></iframe></section></main>
+<script>
+const q=s=>document.querySelector(s), list=q('select'), frame=q('iframe'), box=q('section'), buttons=document.querySelectorAll('button');
+let fit=true;
+function resize(){
+ const opt=list.selectedOptions[0], w=+opt.dataset.w,h=+opt.dataset.h, scale=fit?Math.min(1,Math.max(1,q('main').clientWidth-42)/w):1;
+ frame.width=w;frame.height=h;frame.style.transform='scale('+scale+')';box.style.width=w*scale+'px';box.style.height=h*scale+'px';
+ q('output').textContent=w+' × '+h+'  ·  '+Math.round(100*scale)+'%';
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(fit===(i===0))));
+}
+function openFrame(){frame.src=q('a').href=list.value.split('/').map(encodeURIComponent).join('/');q('main').scrollTo(0,0);resize()}
+list.onchange=openFrame;buttons.forEach((b,i)=>b.onclick=()=>{fit=i===0;resize()});window.onresize=resize;openFrame();
+</script></html>`;
+}
 function referenceCssMode(M, toks) {
   if (M.refCss !== 'shared') return { requested: 'standalone', resolved: 'standalone', active: false, fallback: null };
-  const css = tokensCss(M, toks).content, defined = new Set(css.match(/--[\w-]+(?=\s*:)/g) || []), missing = [...new Set((M.refs || []).reduce((all, r) => all.concat(r.vars || []), []).filter(v => !defined.has(v)))];
+  const css = tokensCss(M, toks).content.replace(/\/\*[\s\S]*?\*\//g, ''), defined = new Set(css.match(/--[\w-]+(?=\s*:)/g) || []), missingSet = new Set();
+  (M.refs || []).forEach(r => (r.vars || []).forEach(v => { if (!defined.has(v)) missingSet.add(v); }));
+  const missing = [...missingSet];
   if (!(M.tokens || []).length && !(M.styles && (M.styles.text.length || M.styles.paint.length || M.styles.effect.length)) && !(M.enriched && M.enriched.derived.length)) return { requested: 'shared', resolved: 'standalone', active: false, fallback: 'tokens.css is not generated for this package' };
   if (missing.length) return { requested: 'shared', resolved: 'standalone', active: false, fallback: 'used variables are not defined in tokens.css: ' + missing.join(', ') };
   return { requested: 'shared', resolved: 'shared', active: true, fallback: null };
 }
 function referenceFiles(M, toks, sharedMode) {
   const files = [], refs = refFileNames(M), embed = !!M.refEmbed, bin = new Map(), shared = sharedMode || referenceCssMode(M, toks);
+  if (!refs.length) return files;
+  const targets = Object.fromEntries(refs.map(r => [r.id, r.file]));
+  const names = shared.active ? null : cssNameMap(toks || M.tokens);
+  const all = toks || M.tokens;
+  const prepared = names && {
+    names, targets: new Map(all.map(t => [t.figmaId, t])), available: availableTokenIds(all), lookup: new Map(all.map(t => [names.byFigma[t.figmaId], t])),
+    order: new Map(all.map((t, i) => [t, i])),
+    allDep: all.length > 0 && all.every(t => t.origin === 'dependency')
+  };
+  const subsets = new Map();
   refs.forEach(r => {
     if (!embed) (r.files || []).forEach(f => bin.set(f.path, f.base64));
-    files.push({ path: 'reference/' + r.file, content: refDoc(M, r, tokensCss(M, toks, new Set(r.vars || [])).content, shared), tier: 0 });
+    let vars = '';
+    if (!shared.active) {
+      const used = new Set(r.vars || []), key = JSON.stringify([...used].sort());
+      if (!subsets.has(key)) {
+        if (subsets.size >= 64) subsets.delete(subsets.keys().next().value);
+        subsets.set(key, tokensCss(M, toks, used, prepared).content);
+      }
+      vars = subsets.get(key);
+    }
+    files.push({ path: 'reference/' + r.file, content: refDoc(M, r, vars, shared, targets), tier: 0 });
   });
   bin.forEach((b64, p) => files.push({ path: 'reference/' + p, content: b64, binary: true, tier: 0 }));
   return files;
@@ -527,32 +601,110 @@ function aiControlMd(level) {
     '## All levels\n\n' + tbl(['Level', 'Name', 'You may', 'You must not', 'If something is missing'], LEVELS.map((x, i) => [i, x[0], x[1], x[2], x[3]]));
 }
 
-function skillMd(M, X) {
+function agentGuides(mode) {
+  const full = mode === 'full' || mode === 'agent';
+  const verifier = full ? 'Use the packaged verifier.' : 'Use the development verifier when available.';
+  const agents = [
+    '# Design system agent instructions', '',
+    'Apply these instructions whenever implementing or changing UI that uses this package. If the package lives outside the application repository, explicitly load this file as the design-system instructions. Read `SKILL.md` for the workflow and `agent/context.json` for the task-specific catalog and readiness.', '',
+    '## Before writing UI', '',
+    '1. Read `agent/context.json` and the current `ai-control.md` if listed. Inspect the validation report and manifest if available. When the verifier is available, run its package command before implementation.',
+    '2. Resolve the requested screen against the reference catalog. Preserve applicable shell, navigation, layout, component variants, spacing, typography, surfaces, icons and modes.',
+    '3. Identify missing or unresolved values, unavailable component variants, dependencies and fonts needed by the task. If readiness is blocked, report the relevant gaps before claiming design-system compliance. Do not silently substitute values or recreate existing components.',
+    '4. Use the existing `tokens.css` and exported component markup and styles. Keep their names, values, selectors and variant identities. Follow the selected creativity policy for genuinely new features.', '',
+    '## Before delivery', '',
+    verifier + ' Run commands from the design-system package root (or use its absolute script path). Run package verification before implementing and UI verification before delivery.', '',
+    '```sh', 'node scripts/verify.mjs package <package-dir>', 'node scripts/verify.mjs ui <ui-dir> --package <package-dir> --strict', '```', '',
+    'For dynamically rendered UI, provide a saved rendered HTML document with component markers and the actual styles in the verification directory. Report any checks that could not be performed.',
+    'Record relevant references, reused component family and variant IDs, consumed tokens, deviations, unresolved gaps and verification results. Static validation and visual review have distinct evidence.'
+  ].join('\n') + '\n';
+  return [
+    { path: 'AGENTS.md', content: agents, tier: 0 },
+    { path: 'guides/component-reuse.md', tier: 1, content: '# Component reuse\n\n1. Search the compact catalog in `agent/context.json` by family name or ID. Select the exported variant whose properties match the task; inspect its HTML and the corresponding family record in `components/index.json` only if more detail is needed.\n2. Reuse its body markup and classes with the unmodified `components.css` and `tokens.css`. Preserve structure, SVG assets, sizing and variant-specific rules. Replace content and attach application behavior where appropriate.\n3. Set `data-component-family-id` to the catalog family ID and `data-component-id` to the selected variant ID on the reused root. Keep each variant identity exact.\n4. Check nested dependencies and required tokens. Report missing evidence instead of replacing existing components by hand. For a genuinely missing component, follow the current `ai-control.md` policy.\n' },
+    { path: 'guides/visual-fidelity.md', tier: 1, content: '# Visual fidelity\n\nSelect the closest reference by screen name, page and viewport. Preserve the observed application shell and visual hierarchy. Examine the relevant reference HTML for composition, alignment, density, layout dimensions and typography; use `tokens.css` for design values and the selected component source for reusable markup. Reference evidence can contain unresolved styles, so verify their token definitions first.\n\nCompare the rendered result with the selected reference at the same viewport and mode. Examine layout, navigation, surface roles, text styles, spacing, borders, icons, and fonts. Record any intended differences required by the new feature. If the original screenshot or actual font is unavailable, state the limitation and use the available rendered evidence without claiming pixel-perfect similarity.\n' },
+    { path: 'guides/page-generation.md', tier: 1, content: '# Page generation\n\n1. Identify requirements that modify existing content, reuse existing structures, or introduce genuinely new UI.\n2. Select the closest reference and required component variants from `agent/context.json`. Resolve their tokens and dependencies using the listed resources.\n3. Preserve the application shell and existing component styles. Compose new feature content within the current creativity level. Keep unresolved proposals explicit and obtain the required decision before using them as canonical values.\n4. Implement interactions and states. Verify the actual rendered markup, test responsive behavior using available source viewports, and run the visual review described in `guides/visual-fidelity.md`.\n5. Report evidence: reference paths, family/variant IDs, token names, proposed changes, missing items, and verification results.\n' }
+  ];
+}
+
+function skillMd(M, X, mode, paths) {
   const comps = M.components || [], refs = M.refs || [], html = (M.componentHtml && M.componentHtml.ok) || [];
-  const files = ['`design.md` — rules and overview', '`tokens.css` — every value', '`components.css` + `components/*.html` — component markup and spec', '`components/index.json` — component graph, observed patterns and reference index'];
-  if (refs.length) files.push('`reference/index.json` + `reference/*.html` — canonical source-evidence index and one standalone/shared frame file');
-  files.push('`manifest.json` — sources, entities and outputs');
-  const retrieval = refs.length ? '## Contextual retrieval\n\n1. Start in `reference/index.json`; `components/index.json.references` is only a pointer to it. Filter `entries` by page, frame name, viewport, component/family ID, variant properties, token variable or pattern ID. Do not open every reference.\n2. Open only the selected entry\'s `file`. For a component task, read its family/variant in `components/index.json.graph` and its canonical HTML before opening composition evidence.\n3. For layout reuse, select a pattern, read its normalized `structure`, then open only relevant occurrences. Apply every viewport or component-variant exception; never turn an observed structure into an inferred semantic rule.\n4. Follow only links whose status is `resolved`. `unresolved-in-package` names a destination that is not available as package evidence.\n5. Use `tokens.css` for values and component HTML for canonical markup; references provide composition evidence only.\n6. Check `cssMode`: Shared references depend on `../tokens.css`; Standalone references inline the token values they need.\n\n' : '';
-  const verification = '## Verification\n\n1. Before delivery, run the package verifier when the environment provides it: `node scripts/verify.mjs package <package-dir>`. Fix errors; warnings must be disclosed, never converted to pass.\n2. For generated UI, run the separate UI mode: `node scripts/verify.mjs ui <ui-dir> --package <package-dir>`. It checks forbidden literals, undefined tokens, invalid variants, unsupported modes, missing local assets and malformed CSS.\n3. Treat static checks as rule evidence only. They do not prove visual similarity, usability or UX quality; a human or explicitly labeled review is still required when those claims matter.\n\n';
-  return '---\nname: ' + slug(M.fileName || 'design-system') + '-design-system\ndescription: Design system exported from the Figma file "' + (M.fileName || '') + '". Use when building UI that must follow these tokens, components and rules.\n---\n' +
+  const files = ['`AGENTS.md` — execution rules', '`agent/context.json` — compact catalog and preflight readiness'];
+  if (paths.has('ai-control.md')) files.push('`ai-control.md` — current creativity policy');
+  files.push('`design.md` — rules and overview');
+  if (paths.has('tokens.css')) files.push('`tokens.css` — canonical values');
+  if (paths.has('components/index.json')) files.push('`components/index.json` — detailed component graph when needed');
+  if (paths.has('reference/index.json')) files.push('`reference/index.json` — detailed reference evidence when needed');
+  if (paths.has('manifest.json')) files.push('`manifest.json` and `validation-report.json` — capabilities and validation findings');
+  const search = paths.has('scripts/verify.mjs') ? [
+    '## Find the source for this task',
+    'From the package root run `node scripts/verify.mjs lookup . "<screen, component, token or ID>"`. Search one term at a time. Use the original Figma name in its source language. Repeat with the exact ID if several screens match.',
+    'Read the returned screen file and bindings. A null file means there is no verified variant to copy. If results are truncated, inspect the matching entry in reference/index.json. Search a neighboring screen for shared navigation if bindings are absent.'
+  ].join('\n\n') + '\n\n' : '';
+  const retrieval = refs.length ? '## Contextual retrieval\n\nUse the compact `agent/context.json` catalog first. ' + (paths.has('reference/index.json') ? 'Start in `reference/index.json` for detailed evidence; filter `entries` by page, frame name, viewport, component/family ID, variant properties, token variable or pattern ID. ' : '') + 'Do not open every reference. Open only relevant HTML files. Preserve the observed shell and layout and follow resolved links. Links marked `unresolved-in-package` are missing evidence. If a detailed index is available, inspect only matching records and their exceptions.\n\n' : '';
+  const verification = '## Verification\n\nBefore implementation, check package readiness. Before delivery, follow `AGENTS.md` and run `node scripts/verify.mjs ui <ui-dir> --package <package-dir> --strict` when available. ' + (paths.has('scripts/verify.mjs') ? 'The standalone verifier is included in this package. ' : 'The verifier is available from the development package when accessible. ') + 'Static checks do not prove visual similarity; report missing evidence, deviations, rendered review and actual verification results.\n\n';
+  return '---\nname: ' + slug(M.fileName || 'design-system').slice(0, 50).replace(/-+$/, '') + '-design-system\ndescription: ' + JSON.stringify('Design system exported from the Figma file "' + (M.fileName || '') + '". Use when building UI that must follow these tokens, components and rules.') + '\n---\n' +
     '# ' + (M.fileName || 'Design System') + ' — agent entrypoint\n\n' +
-    'This package is the source of truth. Do not restyle it from screenshots; read the files.\n\n' +
+    'Use the exported design system as the source of truth. Read its readiness report before relying on any design value.\n\n' +
     '## Read order\n\n' + files.map((f, i) => (i + 1) + '. ' + f).join('\n') + '\n\n' +
     '## Authority\n\n' +
     '- Values come from `tokens.css` only: colors, spacing, radius, borders, shadows, typography.\n' +
-    '- Components come from `components/index.json`; the HTML next to it is the canonical markup for the default variant.\n' +
+    '- Components come from the exported family and variant catalog; reuse the exact HTML and shared styles when present.\n' +
     '- `reference/` pages are evidence of composition, not a source of values.\n' +
-    '- If a value or component is missing, say so and propose a token; never hard-code a replacement.\n\n' +
-    retrieval +
+    '- If a value or component is missing, report its identity and follow the current creativity policy; never silently hard-code a replacement.\n\n' +
+    search + retrieval +
+    '## Implementation checklist\n\n' +
+    '1. For a new page, start from the nearest existing screen. For an edit, keep the current shell and change only the requested region. For a fidelity repair, compare the rendered screen at the reference width before changing styles.\n' +
+    '2. Map each region (navigation, header, cards, controls, tables) to its reference file, family ID, variant ID and token names. Reuse the application component when its identity matches. Never add markers to an imitation.\n' +
+    '3. Load tokens.css before components.css. Check the active theme, text classes and actual font availability. Preserve RTL and isolate mixed-direction identifiers. Do not copy preview body margins or backgrounds.\n' +
+    '4. Inspect the first mismatching computed style. Trace its selector and CSS variable to the exported source. Remove overrides, local palettes and fallback literals. Report missing bindings with the affected region and ID.\n\n' +
     '## Rules\n\n' +
     '- Use `var(--name)` and the `.text-*` classes; never literals.\n' +
-    '- Keep component structure and class names from `components/*.html` unless the user asks for a variant.\n' +
+    '- Keep exported component structure and class names. Retain family and variant identity with component markers.\n' +
     '- Do not edit `tokens.css`, `components.css` or `manifest.json` by hand.\n' +
-    '- Read `ai-control.md` before creative work: its `adherence_level` controls how far you may deviate.\n\n' +
+    '- Follow the creativity policy when available. If absent, report the missing policy and avoid unapproved deviations.\n\n' +
+    (mode !== 'minimal' ? '## Task guides\n\n- `guides/component-reuse.md`: reuse existing components and variants.\n- `guides/visual-fidelity.md`: preserve visual identity and review the render.\n- `guides/page-generation.md`: compose features and document evidence.\n\n' : '') +
     verification +
     '## Inventory\n\n' + tbl(['Item', 'Count'], [['Tokens', (M.tokens || []).length], ['Components', comps.length], ['Component HTML', html.length], ['Icons', X && X.icons ? X.icons.total : 0], ['Reference pages', refs.length], ['Observed patterns', X && X.patterns ? X.patterns.stats.patterns : 0], ['Text styles', M.styles.text.length]]) +
     (comps.length ? '\n## Components\n\n' + comps.slice(0, 40).map(c => '- ' + c.name + ' (' + c.kind + ', ' + c.variants + ' variant(s))').join('\n') + '\n' : '') +
     (refs.length ? '\n## References\n\n' + refFileNames(M).slice(0, 40).map(r => '- ' + r.name + ' → `reference/' + r.file + '`').join('\n') + '\n' : '');
+}
+
+function agentContext(M, mode, paths, TM, graph, references, validation, dependencies, css) {
+  const tokenRows = TM.tokens || [], unavailable = tokenRows.filter(t => !t.cssEmitted || Object.values(t.modes || {}).some(v => v.status !== 'resolved'));
+  const families = graph ? graph.families : [];
+  const defined = new Set(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/--[\w-]+(?=\s*:)/g) || []);
+  const missingVars = vars => [...new Set(vars || [])].filter(v => !defined.has(v)).sort();
+  const variantRows = new Map(((graph && M.componentHtml && M.componentHtml.ok) || []).map(v => [v.nodeId || v.figmaId, v]));
+  const referenceRows = (references.entries || []).map(r => ({
+    id: r.id, name: r.name, page: r.page, file: r.file, width: r.width, height: r.height, rtl: r.rtl,
+    cssMode: references.cssMode.resolved, modes: r.modes, familyIds: r.familyIds, patternIds: (r.patterns || []).map(p => p.id),
+    vars: r.vars, missingVars: missingVars(r.vars), unresolvedLinks: (r.links || []).filter(l => l.status === 'unresolved-in-package').map(l => l.destinationId), extraction: r.extraction
+  }));
+  const gaps = [];
+  if (!paths.has('tokens.css')) gaps.push('No canonical token stylesheet is included.');
+  if (unavailable.length) gaps.push(unavailable.length + ' source token(s) have unavailable CSS or unresolved mode values.');
+  const missingReferenceVars = referenceRows.reduce((n, r) => n + r.missingVars.length, 0);
+  if (missingReferenceVars) gaps.push(missingReferenceVars + ' reference token binding(s) have no canonical CSS definition.');
+  const unresolvedLinks = referenceRows.reduce((n, r) => n + r.unresolvedLinks.length, 0);
+  if (unresolvedLinks) gaps.push(unresolvedLinks + ' prototype destinations are outside the exported references.');
+  const missingComponentVars = [...variantRows.values()].reduce((n, v) => n + missingVars(v.vars).length, 0);
+  if (missingComponentVars) gaps.push(missingComponentVars + ' component token binding(s) have no canonical CSS definition.');
+  if (referenceRows.length && !referenceRows.some(r => r.familyIds && r.familyIds.length)) gaps.push('No reference-to-component family links were extracted.');
+  if (M.components.length && !families.some(f => f.extraction.exportedVariants)) gaps.push('No reusable component HTML is available.');
+  if (dependencies.external.length) gaps.push(dependencies.external.length + ' external font/component dependencies are not bundled.');
+  const resources = [...paths].filter(p => !/^(?:components|reference)\/.+\.html$/.test(p) && !p.startsWith('reference/assets/')).sort();
+  return {
+    schemaVersion: '1.0.0', packageMode: mode, source: M.fileName,
+    readiness: { status: validation.errorCount || unavailable.length || missingReferenceVars || missingComponentVars || !paths.has('tokens.css') ? 'blocked' : validation.warningCount || gaps.length ? 'review' : 'ready', validation, gaps },
+    resources, tokenStats: TM.stats,
+    unavailableTokens: unavailable.map(t => ({ id: t.id, figmaId: t.figmaId, name: t.name, cssVar: t.cssVar, cssEmitted: t.cssEmitted, unavailableModes: Object.entries(t.modes || {}).filter(([, v]) => v.status !== 'resolved').map(([name, v]) => ({ name, status: v.status, aliasId: v.aliasId || null })) })),
+    collections: TM.collections, fonts: dependencies.external.filter(d => /font/.test(d.kind)),
+    components: families.map(f => ({ id: f.id, name: f.name, page: f.page, kind: f.kind, extraction: f.extraction.status,
+      dependencies: f.dependencies.filter(d => d.status !== 'resolved').map(d => ({ id: d.id, name: d.name, status: d.status })),
+      variants: f.variants.map(v => { const row = variantRows.get(v.id); return { id: v.id, name: v.name, properties: v.properties, isDefault: v.isDefault, status: v.status, file: v.file, width: row ? row.w : null, height: row ? row.h : null, missingVars: missingVars(row && row.vars) }; }) })),
+    references: referenceRows,
+    detailIndexes: { components: paths.has('components/index.json') ? 'components/index.json' : null, references: paths.has('reference/index.json') ? 'reference/index.json' : null, tokenMap: paths.has('metadata/token-map.json') ? 'metadata/token-map.json' : null }
+  };
 }
 
 const r2n = v => Math.round(v * 100) / 100;
@@ -779,13 +931,20 @@ function rulesMd(M) {
     (themes.length ? '7. Support every theme mode via `[data-theme="<mode>"]`: ' + [...new Set([].concat(...themes.map(c => c.modes)))].join(', ') + '.\n' : '7. This file has a single mode; no theme switching is needed.\n') +
     '8. Before answering, list every variable and class you used and confirm each exists in tokens.css.\n9. Creative freedom is set by `adherence_level` (0–10) in ai-control.md. Read it before every task. Rules 1 and 2 never change at any level.\n';
 }
-function packageLintFindings(files, M) {
+function packageLintFindings(files, M, mode) {
   const findings = [], byPath = new Map(files.map(f => [f.path, f])), parsed = {};
+  const referenceFrames = refFileNames(M), selectedReferenceIds = new Set(referenceFrames.map(r => r.id));
+  const sources = new Map(referenceFrames.map(r => [r.id, r]));
+  let expectedPatterns, expectedIndex;
+  const sourcePatterns = () => expectedPatterns || (expectedPatterns = patternData(M));
+  const sourceIndex = () => expectedIndex || (expectedIndex = referenceIndexData(M, sourcePatterns(), referenceCssMode(M, M.tokens)));
+  const unresolvedLinks = new Map(referenceFrames.map(r => ['reference/' + r.file, new Set((r.links || []).filter(id => !selectedReferenceIds.has(id)))]));
   const add = (code, severity, file, location, message, recovery) => findings.push({ code, severity, file, location: location || 'root', message, recovery });
   const at = (content, index) => { const before = content.slice(0, Math.max(0, index)); const line = before.split('\n').length, col = index - before.lastIndexOf('\n'); return 'line ' + line + ', column ' + col; };
   const resolveRef = (from, raw) => {
     let value = String(raw || '').trim(); if (!value || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return null;
     const hash = value.indexOf('#'), anchor = hash >= 0 ? value.slice(hash + 1) : ''; value = value.slice(0, hash >= 0 ? hash : undefined).split('?')[0];
+    if (!value && anchor) return { path: from, anchor };
     try { value = decodeURIComponent(value); } catch (e) { return { invalid: true, anchor }; }
     const base = value.startsWith('/') ? [] : from.split('/').slice(0, -1), parts = base.concat(value.split('/')), out = [];
     for (const part of parts) { if (!part || part === '.') continue; if (part === '..') { if (!out.length) return { invalid: true, anchor }; out.pop(); } else out.push(part); }
@@ -809,7 +968,7 @@ function packageLintFindings(files, M) {
       try { parsed[f.path] = JSON.parse(f.content); } catch (e) { add('JSON_INVALID', 'error', f.path, at(f.content, Number((String(e.message).match(/position\s+(\d+)/) || [])[1]) || 0), e.message, 'Fix the JSON syntax.'); }
     }
     if (/\.md$/i.test(f.path)) { const re = /!?\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)/g; let m; while ((m = re.exec(f.content))) checkRef(f.path, m[1] || m[2], m.index); }
-    if (/\.html$/i.test(f.path)) { const re = /\b(?:href|src|data-go)\s*=\s*["']([^"']+)["']/g; let m; while ((m = re.exec(f.content))) checkRef(f.path, m[1], m.index); }
+    if (/\.html$/i.test(f.path)) { const re = /\b(href|src|data-go)\s*=\s*["']([^"']+)["']/g; let m; while ((m = re.exec(f.content))) { if (m[1] === 'data-go' && unresolvedLinks.has(f.path) && unresolvedLinks.get(f.path).has(m[2])) continue; checkRef(f.path, m[2], m.index); } }
     if (/\.(?:css|html)$/i.test(f.path)) {
       const re = /url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/g; let m; while ((m = re.exec(f.content))) checkRef(f.path, m[2], m.index);
       const im = /@import\s+(?:url\()?\s*["']([^"']+)["']/g; while ((m = im.exec(f.content))) checkRef(f.path, m[1], m.index);
@@ -830,9 +989,20 @@ function packageLintFindings(files, M) {
   schema('metadata/token-map.json', x => x && Array.isArray(x.tokens) && Array.isArray(x.collections) && x.stats && x.stats.modeValues, 'token-map.json requires stats, collections and tokens.');
   schema('icons.json', Array.isArray, 'icons.json must contain an array.');
   schema('rules/validation-rules.json', Array.isArray, 'validation-rules.json must contain an array.');
-  const defined = new Set(), globalCss = byPath.get('tokens.css');
-  files.forEach(f => { if (!f.binary && typeof f.content === 'string' && /\.(?:css|html)$/i.test(f.path)) { const re = /(--[\w-]+)\s*:/g; let m; while ((m = re.exec(f.content))) defined.add(m[1]); } });
-  files.forEach(f => { if (!f.binary && typeof f.content === 'string' && /\.(?:css|html)$/i.test(f.path)) { const re = /var\(\s*(--[\w-]+)/g; let m; while ((m = re.exec(f.content))) if (!defined.has(m[1])) add('CSS_TOKEN_UNDEFINED', 'error', f.path, at(f.content, m.index), 'Variable ' + m[1] + ' is not defined in the package.', 'Define the variable or use an existing token.'); } });
+  const globalCss = byPath.get('tokens.css');
+  const uncommented = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+  const definitions = css => new Set(css.match(/--[\w-]+(?=\s*:)/g) || []);
+  const defined = definitions(uncommented(globalCss ? globalCss.content : ''));
+  files.forEach(f => {
+    if (f.binary || !/\.(css|html)$/i.test(f.path)) return;
+    const css = uncommented(f.content), local = definitions(css);
+    const shared = f.path === 'components.css' || /<link\b[^>]*href=["']\.\.\/tokens\.css["']/i.test(css);
+    const re = /var\(\s*(--[\w-]+)/g;
+    let m;
+    while ((m = re.exec(css))) {
+      if (!local.has(m[1]) && !(shared && defined.has(m[1]))) add('CSS_TOKEN_UNDEFINED', 'error', f.path, at(f.content, m.index), 'Variable ' + m[1] + ' is unavailable in this document.', 'Inline the required definition or link the canonical stylesheet.');
+    }
+  });
   const man = parsed['manifest.json'];
   if (man && man.entities && !Array.isArray(man.entities)) {
     const entries = Object.entries(man.entities), tokenEntries = entries.filter(([, e]) => e.source && e.source.type === 'figma_variable'), componentEntries = entries.filter(([, e]) => e.source && /^figma_component/.test(e.source.type));
@@ -870,27 +1040,27 @@ function packageLintFindings(files, M) {
     }
     const observed = index.patterns;
     if (observed && Array.isArray(observed.patterns)) {
-      const expected = patternData(M), prints = x => x.map(p => p.fingerprint).sort();
+      const expected = sourcePatterns(), prints = x => x.map(p => p.fingerprint).sort();
       if (JSON.stringify(observed.stats) !== JSON.stringify(expected.stats)) add('PATTERN_STATS_MISMATCH', 'error', 'components/index.json', 'patterns.stats', 'Observed pattern counts differ from the grouped reference evidence.', 'Group references by normalized structure before calculating pattern counts.');
       if (JSON.stringify(prints(observed.patterns)) !== JSON.stringify(prints(expected.patterns))) add('PATTERN_FINGERPRINT_MISMATCH', 'error', 'components/index.json', 'patterns.patterns', 'Pattern fingerprints differ from the normalized reference structures.', 'Regenerate fingerprints from the shared structure normalization.');
       observed.patterns.forEach(p => (p.occurrences || []).forEach(o => {
-        const source = (M.refs || []).find(r => r.id === o.referenceId);
+        const source = sources.get(o.referenceId);
         if (!source || o.file !== 'reference/' + source.file) add('PATTERN_EVIDENCE_INVALID', 'error', 'components/index.json', 'patterns.patterns.' + p.id + '.occurrences', 'Pattern evidence does not match a source reference and its HTML file.', 'Link observations to the exact exported reference.');
         if (o.file) checkRef('', o.file, 0, true);
       }));
       if (man && man.stats && man.stats.patterns && JSON.stringify(man.stats.patterns) !== JSON.stringify(observed.stats)) add('PATTERN_STATS_MISMATCH', 'error', 'manifest.json', 'stats.patterns', 'Manifest pattern statistics differ from the observed pattern index.', 'Generate both statistics objects from the grouped reference data.');
-      const pointer = index.references, expectedRefs = referenceIndexData(M, expected, referenceCssMode(M, M.tokens));
+      const pointer = index.references, expectedRefs = sourceIndex();
       if (pointer && JSON.stringify(pointer.stats) !== JSON.stringify(expectedRefs.stats)) add('REFERENCE_INDEX_STATS_MISMATCH', 'error', 'components/index.json', 'references.stats', 'Reference index statistics differ from the source references and links.', 'Calculate reference counts after building the exact entries.');
       if ((M.refs || []).length && (!pointer || pointer.index !== 'reference/index.json')) add('REFERENCE_INDEX_MISSING', 'error', 'components/index.json', 'references.index', 'References exist but the canonical reference/index.json pointer is missing.', 'Generate reference/index.json and point to it.');
     }
   }
   const refIndex = parsed['reference/index.json'];
-  if ((M.refs || []).length && !refIndex) add('REFERENCE_INDEX_MISSING', 'error', 'reference/index.json', 'root', 'Canonical Reference Index is missing.', 'Write the source-evidence index for every exported reference.');
+  if (mode !== 'minimal' && (M.refs || []).length && !refIndex) add('REFERENCE_INDEX_MISSING', 'error', 'reference/index.json', 'root', 'Canonical Reference Index is missing.', 'Write the source-evidence index for every exported reference.');
   if (refIndex && Array.isArray(refIndex.entries)) {
-    const expectedRefs = referenceIndexData(M, patternData(M), referenceCssMode(M, M.tokens)), patternIds = new Set((parsed['components/index.json'] && parsed['components/index.json'].patterns && parsed['components/index.json'].patterns.patterns || []).map(p => p.id));
+    const expectedRefs = sourceIndex(), patternIds = new Set((parsed['components/index.json'] && parsed['components/index.json'].patterns && parsed['components/index.json'].patterns.patterns || []).map(p => p.id));
     if (JSON.stringify(refIndex) !== JSON.stringify(expectedRefs)) add('REFERENCE_INDEX_ENTRY_INVALID', 'error', 'reference/index.json', 'root', 'Reference Index differs from the shared reference, pattern and CSS-mode data.', 'Regenerate the canonical index from the shared model.');
     refIndex.entries.forEach(e => {
-      const source = (M.refs || []).find(r => r.id === e.id);
+      const source = sources.get(e.id);
       if (!source || e.file !== 'reference/' + source.file) add('REFERENCE_INDEX_ENTRY_INVALID', 'error', 'reference/index.json', 'entries.' + e.id, 'Reference entry does not match its source frame and HTML file.', 'Link the entry to the exact exported reference.');
       if (e.file) checkRef('', e.file, 0, true);
       (e.patterns || []).forEach(p => { if (!patternIds.has(p.id)) add('REFERENCE_INDEX_PATTERN_INVALID', 'error', 'reference/index.json', 'entries.' + e.id + '.patterns', 'Reference entry points to missing pattern ' + p.id + '.', 'Use pattern IDs from the observed pattern index.'); });
@@ -909,9 +1079,9 @@ function packageLintFindings(files, M) {
   });
   return findings;
 }
-function lintPackage(files, M) {
+function lintPackage(files, M, mode) {
   const by = p => (files.find(f => f.path === p) || { content: '' }).content, md = files.filter(f => /\.md$/.test(f.path)), mdAll = md.map(f => f.content).join('\n'), tokensTotal = md.reduce((a, f) => a + estTokens(f.content), 0);
-  const comp = by('components.md'), design = by('design.md'), css = by('tokens.css'), checks = [], findings = packageLintFindings(files, M);
+  const comp = by('components.md'), design = by('design.md'), css = by('tokens.css'), checks = [], findings = packageLintFindings(files, M, mode);
   const add = (id, label, w, pass, detail, partial) => checks.push({ id, label, w, got: pass ? w : (partial || 0), pass, detail });
   add('size', 'Total Markdown size is small enough for an AI context', 10, tokensTotal <= 30000, '≈ ' + tokensTotal + ' tokens (limit 30000)', tokensTotal <= 60000 ? 5 : 0);
   const iconRows = (comp.split('## Icons')[1] || '').split('\n').filter(l => /^\| /.test(l)).length - 2;
@@ -941,6 +1111,8 @@ function lintPackage(files, M) {
   return { score: Math.round(got / total * 100), checks, findings };
 }
 function gen(M, mode, rejected, rejInf) {
+  // Keep small exports readable. Avoid padding the three large machine indexes.
+  const indent = (M.refs || []).length + (M.componentHtml && M.componentHtml.ok ? M.componentHtml.ok.length : 0) >= 100 ? 0 : 2;
   const X = enrichModel(M), OS = M.sections, on = k => OS[k] !== false, V = M.validation, rej = new Set(rejected || []), minimal = mode === 'minimal', files = [];
   const toks = M.tokens.map(t => t.categorySource === 'name-heuristic' && rej.has(t.category) ? Object.assign({}, t, { category: 'other' }) : t);
   const cats = {}; toks.forEach(t => (cats[t.category] = cats[t.category] || []).push(t));
@@ -969,11 +1141,10 @@ function gen(M, mode, rejected, rejInf) {
   if (M.contentPack) files.push({ path: 'content.md', content: contentMd(M, rejInf), tier: 0 });
   // ---- tokens.css, reference, component HTML, ai-control
   if (toks.length || nStyles || X.derived.length) files.push({ path: 'tokens.css', content: TC.content, tier: 0 });
-  files.push({ path: 'SKILL.md', content: skillMd(M, X), tier: 0 });
   const referenceCss = referenceCssMode(M, toks);
   X.references.cssMode = referenceCss;
   referenceFiles(M, toks, referenceCss).forEach(f => files.push(f));
-  if ((M.refs || []).length) files.push({ path: 'reference/index.json', content: JSON.stringify(X.references, null, 2), tier: 1 });
+  if ((M.refs || []).length) files.push({ path: 'reference/index.json', content: JSON.stringify(X.references, null, indent), tier: 1 });
   const referencePointer = { schemaVersion: X.references.schemaVersion, status: X.references.status, index: (M.refs || []).length ? 'reference/index.json' : null, stats: X.references.stats };
   const CH = M.componentHtml || { ok: [], failed: [] }, compFiles = {};
   const compUsed = {};
@@ -989,15 +1160,31 @@ function gen(M, mode, rejected, rejInf) {
       const file = 'components/' + fileSlug(c.name, used) + '.html';
       compFiles[c.figmaId] = file;
       ccss += '\n/* ' + c.name + ' */\n' + c.css + '\n';
-      const doc = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' + escH(c.name) + ' — component</title>\n<link rel="stylesheet" href="../tokens.css">\n<link rel="stylesheet" href="../components.css">\n</head>\n<body style="margin:24px;background:#fff">\n' + c.html + '\n</body>\n</html>\n';
+      const doc = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' + escH(c.name) + ' — component</title>\n' + fontsLink(c.fonts) + '<style>' + REF_CSS + '</style>\n<link rel="stylesheet" href="../tokens.css">\n<link rel="stylesheet" href="../components.css">\n</head>\n<body style="margin:24px;background:#fff">\n' + c.html + '\n</body>\n</html>\n';
       files.push({ path: file, content: doc, tier: 1 });
       rows.push({ id: c.id, name: c.name, figmaId: c.figmaId, nodeId: c.nodeId || c.figmaId, familyId: c.meta && c.meta.familyId || c.variantOf || c.figmaId, variantOf: c.variantOf || null, isDefault: c.isDefault !== false, className: c.className, file, width: c.w, height: c.h, nodes: c.nodes, vars: c.vars, metadata: c.meta || null, usedIn: Array.from(compUsed[c.figmaId] || (c.meta && compUsed[c.meta.familyId]) || []).sort() });
     });
     const graph = componentGraphData(M, rows, CH.failed); componentGraph = graph;
     if (CH.ok.length) files.push({ path: 'components.css', content: ccss, tier: 0 });
-    files.push({ path: 'components/index.json', content: JSON.stringify({ schemaVersion: '1.1.0', engine: CH.engine || null, coverage: CH.coverage || { sourceFamilies: M.components.length, sourceVariants: M.components.reduce((n, c) => n + (c.variants || 1), 0), exportedFamilies: graph.families.filter(f => f.extraction.exportedVariants > 0).length, exportedVariants: rows.length, failedVariants: CH.failed.length }, components: rows, failed: CH.failed, graph, patterns: X.patterns, references: referencePointer }, null, 2), tier: 1 });
+    files.push({ path: 'components/index.json', content: JSON.stringify({ schemaVersion: '1.1.0', engine: CH.engine || null, coverage: CH.coverage || { sourceFamilies: M.components.length, sourceVariants: M.components.reduce((n, c) => n + (c.variants || 1), 0), exportedFamilies: graph.families.filter(f => f.extraction.exportedVariants > 0).length, exportedVariants: rows.length, failedVariants: CH.failed.length }, components: rows, failed: CH.failed, graph, patterns: X.patterns, references: referencePointer }, null, indent), tier: 1 });
   }
   if (toks.length || nStyles) files.push({ path: 'ai-control.md', content: aiControlMd(M.adherence === undefined ? 3 : M.adherence), tier: 0 });
+  agentGuides(mode).forEach(f => files.push(f));
+  const agentContextFile = { path: 'agent/context.json', content: '{}', tier: 0 };
+  files.push(agentContextFile);
+  const maxTier = { minimal: 0, standard: 1, full: 2, agent: 3 }[mode];
+  if (maxTier >= 2) {
+    const previews = CH.ok.map(c => ({ name: c.name, file: compFiles[c.figmaId], width: c.w + 48, height: c.h + 48 }));
+    if (previews.length || X.references.entries.length) files.push({ path: 'preview.html', content: previewHtml(M.fileName, X.references.entries, previews), tier: 2 });
+    const verifier = typeof GDS_AGENT_VERIFIER !== 'undefined' ? GDS_AGENT_VERIFIER : require('../scripts/portable-verifier.cjs')();
+    files.push({ path: 'scripts/verify.mjs', content: verifier, tier: 2 });
+  }
+  const agentPaths = new Set(files.filter(f => f.tier <= maxTier).map(f => f.path).concat(['SKILL.md', 'design.md']));
+  if (maxTier >= 1 && on('validation')) agentPaths.add('validation.md');
+  if (maxTier >= 2) ['manifest.json', 'validation-report.json', 'metadata/token-map.json', 'metadata.json'].forEach(p => agentPaths.add(p));
+  if (maxTier >= 2 && (M.icons || []).length) agentPaths.add('icons.json');
+  if (maxTier >= 3) agentPaths.add('rules/validation-rules.json');
+  files.push({ path: 'SKILL.md', content: skillMd(M, X, mode, agentPaths), tier: 0 });
   // ---- validation.md (self-check added after lint)
   const agg = aggregateIssues(V.issues), fixFirst = agg.slice(0, 3);
   const validationBase = '# Validation\n\n## Health' + (V.overall === null ? '' : ': ' + V.overall + '%') + '\n\n' + (tbl(['Dimension', 'Weight', 'Score', 'Basis'], V.dims.map(x => [x.name, x.w, x.score + '%', x.basis])) || NA) +
@@ -1006,13 +1193,13 @@ function gen(M, mode, rejected, rejInf) {
   // ---- design.md (read order uses real sizes)
   const sizeOf = f => f ? '≈ ' + estTokens(f.content) + ' tokens' : '';
   const cs = X.coverage, covPct = cs.total ? Math.round(cs.bound / cs.total * 100) : null;
-  const pkgNames = ['SKILL.md', 'design.md', 'tokens.css', 'tokens.md', 'components.md', 'content.md', 'ai-control.md', 'validation.md'];
-  const present = n => files.some(f => f.path === n) || n === 'design.md' || n === 'validation.md';
+  const pkgNames = ['AGENTS.md', 'SKILL.md', 'agent/context.json', 'design.md', 'tokens.css', 'tokens.md', 'components.md', 'content.md', 'ai-control.md', 'validation.md'];
+  const present = n => agentPaths.has(n);
   const hasRefs = M.refs && M.refs.length, fileOf = n => files.find(f => f.path === n);
-  const readOrder = [['SKILL.md', 'Agent entrypoint: read order, authority, inventory', sizeOf(fileOf('SKILL.md'))], ['design.md', 'Rules, typography, overview', 'this file'], ['tokens.css', 'ALL values: variables, text classes, shadows (single source of truth)', sizeOf(fileOf('tokens.css'))], ['ai-control.md', 'Creative freedom level (read before every task)', sizeOf(fileOf('ai-control.md'))],
+  const readOrder = [['AGENTS.md', 'Agent execution and delivery rules', sizeOf(fileOf('AGENTS.md'))], ['SKILL.md', 'Workflow and targeted retrieval', sizeOf(fileOf('SKILL.md'))], ['agent/context.json', 'Compact catalog and readiness', 'read first'], ['design.md', 'Rules, typography, overview', 'this file'], ['tokens.css', 'ALL values: variables, text classes, shadows (single source of truth)', sizeOf(fileOf('tokens.css'))], ['ai-control.md', 'Creative freedom level (read before every task)', sizeOf(fileOf('ai-control.md'))],
     ['components.md', 'Component list, sizes and Spec CSS; open only the component you need', sizeOf(fileOf('components.md'))], ['components/index.json', 'Component graph, observed patterns and a pointer to the reference index', sizeOf(fileOf('components/index.json'))], ['reference/index.json', 'Canonical reference source-evidence index and CSS mode', sizeOf(fileOf('reference/index.json'))], ['tokens.md', 'Explains tokens: names, usage, gaps', sizeOf(fileOf('tokens.md'))], ['content.md', 'Product, users, screens (context only)', sizeOf(fileOf('content.md'))],
     ['validation.md', 'Design-system health and what to fix', '≈ ' + estTokens(validationBase) + ' tokens']].filter(r => present(r[0]));
-  const pkgLine = pkgNames.filter(present).join(', ') + (hasRefs ? ', reference/ (one HTML per frame)' : '') + (M.componentHtml && M.componentHtml.ok.length ? ', components/ (HTML)' : '');
+  const pkgLine = pkgNames.filter(present).join(', ') + (hasRefs ? ', reference/ (one HTML per frame)' : '') + (agentPaths.has('components.css') ? ', components/ (HTML)' : '');
   let d = '# Design System\n\n## Overview\n\n- Source: Figma file "' + M.fileName + '"\n- Scope: ' + (M.pages.join(', ') || 'none') + '\n- Entities: ' + toks.length + ' tokens' + (X.derived.length ? ' (+' + X.derived.length + ' derived)' : '') + ', ' + M.components.length + ' components, ' + (X.icons ? X.icons.total + ' icons (' + (X.icons.pack || 'pack not provided') + '), ' : '') + nStyles + ' styles\n' +
     (covPct === null ? '' : '- Variable coverage: ' + cs.bound + ' of ' + cs.total + ' style properties in components use Figma variables (' + covPct + '%); the rest use derived or nearest tokens, so Spec CSS never needs literals.\n') + '- Dependency policy: ' + M.depPolicy + ' (' + M.depSummary.tokens + ' token(s), ' + M.depSummary.components + ' component(s) included as dependencies)\n- Package: ' + pkgLine + '\n';
   d += '\n### Read order\n\n' + tbl(['File', 'Purpose', 'Size'], readOrder.map(r => ['`' + r[0] + '`', r[1], r[2]])) + RULES_PLACEHOLDER;
@@ -1074,10 +1261,12 @@ function gen(M, mode, rejected, rejInf) {
   M.components.forEach(c => man.entities[c.id] = { source: { type: 'figma_' + c.kind.replace('-', '_'), id: c.figmaId }, output: { mdPath: 'components.md#' + anchorOf(c.name), html: compFiles[c.figmaId] || null } });
   const manifestFile = { path: 'manifest.json', content: JSON.stringify(man, null, 2), tier: 2 };
   // ---- lint -> validation.md
-  const prelim = [designFile].concat(files, [{ path: 'validation.md', content: validationBase, tier: 1 }, manifestFile]);
-  const lint = lintPackage(prelim, M); M.lint = lint;
+  const prelim = [designFile].concat(files, on('validation') ? [{ path: 'validation.md', content: validationBase, tier: 1 }] : [], manifestFile).filter(f => f.tier <= maxTier);
+  const lint = lintPackage(prelim, M, mode); M.lint = lint;
   const packageErrors = lint.findings.filter(i => i.severity === 'error').length, packageWarnings = lint.findings.filter(i => i.severity === 'warning').length;
   man.validation = { status: V.errors + packageErrors ? 'error' : V.warnings + packageWarnings ? 'warning' : 'pass', errorCount: V.errors + packageErrors, warningCount: V.warnings + packageWarnings, reportPath: 'validation-report.json' };
+  const agentValidation = Object.assign({}, man.validation, { reportPath: agentPaths.has('validation-report.json') ? 'validation-report.json' : agentPaths.has('validation.md') ? 'validation.md' : null });
+  agentContextFile.content = JSON.stringify(agentContext(M, mode, agentPaths, TM, componentGraph, X.references, agentValidation, man.dependencies, TC.content), null, indent);
   manifestFile.content = JSON.stringify(man, null, 2);
   const packageFindings = lint.findings.length ? '\n## Package findings\n\n' + tbl(['Severity', 'Code', 'File', 'Location', 'Finding'], lint.findings.map(i => [i.severity, i.code, i.file, i.location, i.message])) : '';
   const validation = validationBase + packageFindings + '\n## Package self-check: ' + lint.score + ' / 100\n\n' + tbl(['Check', 'Result', 'Detail'], lint.checks.map(c => [c.label, c.pass ? 'pass' : 'FAIL', c.detail]));
@@ -1153,23 +1342,48 @@ function buildPrompt(o, d) {
 }
 
 // ---------- Discovery ----------
-async function discover() {
-  await figma.loadAllPagesAsync();
-  const comps = []; let descN = 0;
-  const pages = figma.root.children.map(p => {
-    const found = p.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] }).filter(n => !(n.type === 'COMPONENT' && n.parent && n.parent.type === 'COMPONENT_SET'));
-    found.forEach(n => { const b = n.type === 'COMPONENT_SET' ? (n.children[0] || n) : n; const ic = iconScore(descN++ < 600 ? Object.assign(describe(b), { name: n.name }) : { name: n.name, w: b.width, h: b.height, page: p.name, types: [], hasText: false }); comps.push({ id: n.id, name: n.name, pageId: p.id, page: p.name, kind: n.type === 'COMPONENT_SET' ? 'component-set' : 'component', variants: n.type === 'COMPONENT_SET' ? n.children.length : 1, excluded: EXC.test(n.name), icon: ic.isIcon, iconConf: ic.score }); });
-    return { id: p.id, name: p.name, frames: p.children.filter(c => c.type === 'FRAME' || c.type === 'SECTION').length, components: found.length, recommendation: EXC.test(p.name) ? 'Excluded' : REC.test(p.name) ? 'Recommended' : 'Review' };
-  });
-  const [vars, cols, ps, ts, es] = await Promise.all([figma.variables.getLocalVariablesAsync(), figma.variables.getLocalVariableCollectionsAsync(),
+// Never materialize the document tree during discovery. Dynamic pages load on demand.
+let cancelBuild = false, activeAnalysis = false;
+function checkBuild() { if (cancelBuild) throw Error('EXPORT_CANCELLED'); }
+async function yieldHost() {
+  await new Promise(resolve => setTimeout(resolve, 0));
+  checkBuild();
+}
+function* descendants(root, stopAt) {
+  const stack = [{ children: root.children || [], i: 0 }];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top.i >= top.children.length) { stack.pop(); continue; }
+    const node = top.children[top.i++];
+    yield node;
+    if (stopAt && stopAt(node)) continue;
+    const children = node.children;
+    if (children && children.length) stack.push({ children, i: 0 });
+  }
+}
+function sample(root, accept, limit, budget) {
+  const result = [];
+  for (const n of descendants(root)) {
+    if (accept(n)) result.push(n);
+    if (result.length >= limit || --budget <= 0) break;
+  }
+  return result;
+}
+async function discover(compact) {
+  const comps = [];
+  const pages = figma.root.children.map(p => ({
+    id: p.id, name: p.name, frames: null, components: null,
+    recommendation: EXC.test(p.name) ? 'Excluded' : REC.test(p.name) ? 'Recommended' : 'Review'
+  }));
+  const [vars, cols, ps, ts, es] = await Promise.all([compact ? [] : figma.variables.getLocalVariablesAsync(), figma.variables.getLocalVariableCollectionsAsync(),
     figma.getLocalPaintStylesAsync(), figma.getLocalTextStylesAsync(), figma.getLocalEffectStylesAsync()]);
   const cats = {}, vcount = {}; vars.forEach(v => { const c = category(v)[0]; cats[c] = (cats[c] || 0) + 1; const o = vcount[v.variableCollectionId] = vcount[v.variableCollectionId] || {}; o[c] = (o[c] || 0) + 1; });
   DISC = { fileName: figma.root.name, comps };
-  const collections = cols.map(c => ({ id: c.id, name: c.name, excluded: EXC.test(c.name), modes: c.modes.length, variables: vars.filter(v => v.variableCollectionId === c.id).length }));
-  const styleList = [].concat(ts.map(x => ({ id: x.id, kind: 'text', name: x.name })), ps.map(x => ({ id: x.id, kind: 'paint', name: x.name })), es.map(x => ({ id: x.id, kind: 'effect', name: x.name })));
+  const collections = cols.map(c => ({ id: c.id, name: c.name, excluded: EXC.test(c.name), modes: c.modes.length, variables: compact ? (c.variableIds || []).length : Object.values(vcount[c.id] || {}).reduce((a,b) => a+b, 0) }));
+  const styleList = compact ? [] : [].concat(ts.map(x => ({ id: x.id, kind: 'text', name: x.name })), ps.map(x => ({ id: x.id, kind: 'paint', name: x.name })), es.map(x => ({ id: x.id, kind: 'effect', name: x.name })));
   const saved = await figma.clientStorage.getAsync('sel2'), settings = await figma.clientStorage.getAsync('settings');
-  post('discover', { fileName: figma.root.name, pages, collections, comps, cats, vcount, styleList, saved, settings, engine: engineInfo(), steps: levelPicker(),
-    counts: { pages: pages.length, collections: cols.length, variables: vars.length, styles: ps.length + ts.length + es.length, components: comps.length } });
+  post('discover', { currentPageId: figma.currentPage && figma.currentPage.id, fileName: figma.root.name, pages, collections, comps, cats, vcount, styleList, saved, settings, engine: engineInfo(), steps: levelPicker(),
+    counts: { pages: pages.length, collections: cols.length, variables: compact ? collections.reduce((sum,c) => sum+c.variables,0) : vars.length, styles: ps.length + ts.length + es.length, components: null } });
 }
 
 // ---------- Figma-side helpers: icons, styles, frames ----------
@@ -1179,8 +1393,10 @@ let ICON = { cache: {}, map: {}, smallN: 0 }, BYID = {}, STYN = {};
 // first frame, so a frame nested inside a design is never offered on its own.
 async function topFrames(page) {
   const out = [];
+  let visited = 0;
   async function walk(n) {
     for (const c of n.children || []) {
+      if (++visited % 200 === 0) await yieldHost();
       if (c.type === 'SECTION') { try { if (typeof c.loadAsync === 'function') await c.loadAsync(); } catch (e) { /* section not readable */ } await walk(c); }
       else if (c.type === 'FRAME') out.push(c);
     }
@@ -1190,7 +1406,7 @@ async function topFrames(page) {
 }
 function describe(n) {
   const types = new Set([n.type]); let hasText = n.type === 'TEXT';
-  try { (n.findAll ? n.findAll(() => true) : []).slice(0, 60).forEach(c => { types.add(c.type); if (c.type === 'TEXT') hasText = true; }); } catch (e) { /* ignore */ }
+  try { sample(n, () => true, 60, 60).forEach(c => { types.add(c.type); if (c.type === 'TEXT') hasText = true; }); } catch (e) { /* ignore */ }
   const path = []; let p = n.parent; while (p && p.type !== 'PAGE' && path.length < 6) { path.push(p.name); p = p.parent; }
   return { selfType: n.type, name: n.name, w: n.width, h: n.height, page: p && p.type === 'PAGE' ? p.name : '', path: path.join('/'), types: [...types], hasText };
 }
@@ -1216,7 +1432,7 @@ const GENERIC = /^(frame|group|vector|rectangle|ellipse|union|subtract|intersect
 const hashS = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 async function scanSmall(fr, usedInName) {
   let cand = [];
-  try { cand = fr.findAll(x => ['FRAME', 'GROUP', 'BOOLEAN_OPERATION', 'VECTOR'].includes(x.type) && x.width <= 64 && x.height <= 64 && x.width >= 8 && x.height >= 8).slice(0, 200); } catch (e) { return; }
+  try { cand = sample(fr, x => ['FRAME', 'GROUP', 'BOOLEAN_OPERATION', 'VECTOR'].includes(x.type) && x.width <= 64 && x.height <= 64 && x.width >= 8 && x.height >= 8, 200, 2000); } catch (e) { return; }
   const matched = new Set();
   for (const x of cand) {
     if (ICON.smallN >= 300) return;
@@ -1239,7 +1455,8 @@ async function scanFrames(pageIds) {
     const page = await figma.getNodeByIdAsync(pid); if (!page || page.type !== 'PAGE') continue;
     for (const fr of await topFrames(page)) {
       if (n++ >= 80) return;
-      const insts = fr.findAllWithCriteria({ types: ['INSTANCE'] }).slice(0, 800);
+      await yieldHost();
+      const insts = sample(fr, x => x.type === 'INSTANCE', 800, 4000);
       let iconInst = 0;
       for (let i = 0; i < insts.length; i += 50) {
         const mcs = await Promise.all(insts.slice(i, i + 50).map(x => x.getMainComponentAsync().catch(() => null)));
@@ -1281,10 +1498,10 @@ const BLEND = { MULTIPLY: 'multiply', SCREEN: 'screen', OVERLAY: 'overlay', DARK
 const JUST = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between' }, ALIGN = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', BASELINE: 'baseline' };
 function colorCss(c, o, boundId, byId) {
   const a = (o === undefined ? 1 : o) * (c.a === undefined ? 1 : c.a), h = a < 1 ? 'rgba(' + [c.r, c.g, c.b].map(x => Math.round(x * 255)).join(',') + ',' + cssNum(a) + ')' : hex({ r: c.r, g: c.g, b: c.b });
-  if (boundId && byId && byId[boundId]) { st_used(byId[boundId].name); return 'var(' + varName(byId[boundId].name) + ', ' + h + ')'; }
+  if (boundId && byId && byId[boundId]) { USED_VARS.add(byId[boundId]); return 'var(' + byId[boundId] + ', ' + h + ')'; }
   return h;
 }
-let USED_VARS = new Set(); const st_used = n => USED_VARS.add(varName(n));
+let USED_VARS = new Set();
 function imgMime(b) { return b[0] === 0xFF && b[1] === 0xD8 ? 'image/jpeg' : b[0] === 0x47 ? 'image/gif' : b[0] === 0x52 && b[1] === 0x49 ? 'image/webp' : 'image/png'; }
 async function imageUrl(hash, st) {
   if (!hash || st.imgBytes > 3000000) return null;
@@ -1418,17 +1635,22 @@ async function rescanIcons(msg) {
   post('icons-rescanned', { flags });
 }
 async function listFrames(msg) {
-  await figma.loadAllPagesAsync(); const out = [], names = [], t0 = Date.now();
+  const out = [], names = [];
   for (const k in THUMBS) delete THUMBS[k];
   for (const pid of msg.pageIds) {
     const page = await figma.getNodeByIdAsync(pid); if (!page || page.type !== 'PAGE') continue;
     await page.loadAsync(); names.push(page.name);
-    for (const f of await topFrames(page)) { let inst = null; if (Date.now() - t0 < 4000) { try { inst = f.findAllWithCriteria({ types: ['INSTANCE'] }).length; } catch (e) { inst = null; } } out.push({ id: f.id, name: f.name, page: page.name, w: Math.round(f.width), h: Math.round(f.height), instances: inst, excluded: EXC.test(f.name) || EXC.test(page.name) }); }
+    for (const f of await topFrames(page)) {
+      if (out.length && out.length % 160 === 0) await yieldHost();
+      out.push({ id: f.id, name: f.name, page: page.name, w: Math.round(f.width), h: Math.round(f.height), instances: null, excluded: EXC.test(f.name) || EXC.test(page.name) });
+    }
   }
-  const rec = out.filter(f => !f.excluded && f.w >= 280 && (f.instances || 0) >= 3).sort((a, b) => (b.instances || 0) - (a.instances || 0)).slice(0, 10).map(f => f.id);
-  out.forEach(f => f.recommended = rec.includes(f.id));
+  // Favor explicit screen names. Counting every instance would open the entire subtree.
+  const rec = out.filter(f => !f.excluded && f.w >= 280 && /final|dashboard|home|login|داشبورد|ورود|اصلی/i.test(f.name)).slice(0, 6);
+  rec.forEach(f => f.recommended = true);
+  if (msg.compact) { post('frames', { requestId: msg.requestId, frames: out }); return; }
   const c = msg.counts || {};
-  post('frames', { frames: out, draft: { product: figma.root.name, description: 'Design system file with ' + (c.components || 0) + ' component(s), ' + (c.tokens || 0) + ' token(s) and ' + (c.styles || 0) + ' style(s) across ' + names.length + ' page(s).', inferences: inferFromFrames(out, names.concat(out.map(f => f.name), msg.compNames || [])) } });
+  post('frames', { requestId: msg.requestId, frames: out, draft: { product: figma.root.name, description: 'Design system file with ' + (c.components || 0) + ' component(s), ' + (c.tokens || 0) + ' token(s) and ' + (c.styles || 0) + ' style(s) across ' + names.length + ' page(s).', inferences: inferFromFrames(out, names.concat(out.map(f => f.name), msg.compNames || [])) } });
 }
 const THUMBS = {};
 const THUMB_CAPS = { card: [360, 700, 350000], full: [1500, 4000, 2000000] };
@@ -1449,10 +1671,12 @@ async function frameThumb(msg) {
     }
     if (b.length > cap[2]) throw new Error('This frame is too heavy to preview in the panel');
     const dataUrl = 'data:image/png;base64,' + figma.base64Encode(b);
+    const keys = Object.keys(THUMBS);
+    if (keys.length >= 16) delete THUMBS[keys[0]];
     THUMBS[key] = dataUrl;
     post('frame-thumb', { id, size, dataUrl, w: Math.round(n.width), h: Math.round(n.height), pw: Math.round(w * scale), ph: Math.round(h * scale) });
   } catch (e) {
-    THUMBS[key] = '';
+    delete THUMBS[key];
     post('frame-thumb', { id, size, error: String((e && e.message) || e) });
   }
 }
@@ -1484,13 +1708,27 @@ function valueMatchIssues(tokens) {
   });
   return out;
 }
+function availableTokenIds(tokens) {
+  return new Set(tokens.filter(t => {
+    const base = Object.values(t.modes)[0];
+    return t.type !== 'BOOLEAN' && base && base.status === 'resolved' && base.value != null && cssValue(t, base.value) != null;
+  }).map(t => t.figmaId));
+}
 function refTokenMap(tokens, styles) {
-  const N = cssNameMap(tokens), variables = {}, st = {}, cand = colorValueCandidates(tokens), colors = {};
-  tokens.forEach(t => { variables[t.figmaId] = N.byFigma[t.figmaId]; });
+  const available = availableTokenIds(tokens);
+  const N = cssNameMap(tokens), variables = {}, values = {}, st = {}, cand = colorValueCandidates(tokens), colors = {};
+  // Absent registry entries preserve observed paint instead of dangling var() calls.
+  tokens.forEach(t => {
+    const base = Object.values(t.modes)[0];
+    if (available.has(t.figmaId)) {
+      variables[t.figmaId] = N.byFigma[t.figmaId];
+      values[t.figmaId] = String(cssValue(t, base.value));
+    }
+  });
   Object.keys(cand).forEach(k => { const L = cand[k]; if (L.length === 1) colors[k] = N.byFigma[L[0].figmaId]; });
   ((styles && styles.paint) || []).forEach(x => { if (x.css) st[x.id] = '--paint-' + styleSlug(x.name); });
   ((styles && styles.effect) || []).forEach(x => { if (x.css) st[x.id] = '--shadow-' + styleSlug(x.name); });
-  return { variables, styles: st, colors };
+  return { variables, values, styles: st, colors };
 }
 async function refFrame(nd, byId, E, tokMap, sel) {
   const embed = sel.refEmbedImages === true; let engineErr = null;
@@ -1500,12 +1738,35 @@ async function refFrame(nd, byId, E, tokMap, sel) {
       return { id: nd.id, name: nd.name, page: pageOf(nd), w: r.width, h: r.height, nodes: r.nodes, truncated: false, body: r.bodyHtml, css: r.css, files: r.files || [], engine: r.engine + '@' + r.version, rtl: r.rtl, links: r.links, fonts: r.fonts, vars: r.vars, components: r.components || [], structure: r.structure || null, notes: [...(r.notes || [])] };
     } catch (e) { engineErr = String((e && e.message) || e); }
   }
-  const rec = await frameRef(nd, byId); rec.css = rec.css || ''; rec.files = []; rec.components = [];
+  const rec = await frameRef(nd, tokMap.variables); rec.css = rec.css || ''; rec.files = []; rec.components = [];
   if (!embed) { const m = new Map(); rec.body = extractDataImages(rec.body, m); m.forEach((b64, path) => rec.files.push({ path, base64: b64 })); }
   rec.engine = engineErr ? 'builtin (fallback)' : 'builtin'; if (engineErr) rec.notes = (rec.notes || []).concat(['Rendered with the built-in renderer because the engine failed: ' + engineErr]);
   return rec;
 }
 
+// Yield after each short batch instead of queuing the complete package in the UI bridge.
+async function streamPackage(files, lint) {
+  const size = 600000;
+  post('files-begin', { count: files.length });
+  let messages = 0, bytes = 0;
+  for (let k = 0; k < files.length; k++) {
+    const f = files[k], n = Math.max(1, Math.ceil(f.content.length / size));
+    for (let i = 0; i < n; i++) {
+      if (++messages >= 24 || bytes >= size) {
+        messages = bytes = 0;
+        await yieldHost();
+      }
+      checkBuild();
+      const part = f.content.slice(i * size, (i + 1) * size);
+      bytes += part.length;
+      const data = { path: f.path, binary: !!f.binary };
+      if (n === 1) post('file', Object.assign(data, { content: part }));
+      else post('file-chunk', Object.assign(data, { i, n, part }));
+    }
+    files[k] = null;
+  }
+  post('files-done', { lint });
+}
 function sendFiles(files, lint) {
   const CH = 600000; post('files-begin', { count: files.length });
   files.forEach(f => {
@@ -1517,7 +1778,7 @@ function sendFiles(files, lint) {
 
 // ---------- Extraction ----------
 let DRAFT = null;
-const selKey = s => JSON.stringify([s.pageIds, s.collectionIds, s.categories, s.styles, s.styleIds, s.libStyles, s.componentIds, s.iconRules]);
+const selKey = s => JSON.stringify([s.pageIds, s.collectionIds, s.categories, s.styles, s.styleIds, s.libStyles, s.componentIds, s.componentScope, s.refFrameIds, s.icons, s.iconRules]);
 const pageOf = n => { let p = n; while (p && p.type !== 'PAGE') p = p.parent; return p ? p.name : '(external library)'; };
 
 async function componentSpec(root) {
@@ -1537,7 +1798,7 @@ async function componentSpec(root) {
   const f = paintOf(root.fills); if (f) sp.push({ prop: 'background-color', raw: hex({ r: f.color.r, g: f.color.g, b: f.color.b, a: f.opacity }), bound: pb(f), boundId: pbi(f) });
   const st = paintOf(root.strokes);
   if (st && typeof root.strokeWeight === 'number' && root.strokeWeight > 0) sp.push({ prop: 'border-width', raw: px(root.strokeWeight), bound: bn('strokeWeight'), boundId: bi('strokeWeight') }, { prop: 'border-color', raw: hex({ r: st.color.r, g: st.color.g, b: st.color.b, a: st.opacity }), bound: pb(st), boundId: pbi(st) });
-  const texts = root.findAll ? root.findAll(x => x.type === 'TEXT').slice(0, 4) : [];
+  const texts = sample(root, x => x.type === 'TEXT', 4, 600);
   for (const t of texts) {
     let sn = null;
     try { if (typeof t.textStyleId === 'string' && t.textStyleId) { if (!STYN[t.textStyleId]) { const stl = await figma.getStyleByIdAsync(t.textStyleId); STYN[t.textStyleId] = stl ? stl.name : ''; } sn = STYN[t.textStyleId] || null; } } catch (e) { /* ignore */ }
@@ -1570,9 +1831,11 @@ async function extractComponent(n, pageName) {
   }
   const states = []; properties.forEach(p => { if (p.type === 'VARIANT' && /state|status/i.test(p.name) && p.options) p.options.forEach(o => states.push(o)); });
   const root = defaultComponentVariant(n), ids = new Set(), styleIds = new Set(), nested = {}, roots = isSet ? n.children.filter(x => x.type === 'COMPONENT') : [root];
-  const nodes = roots.concat(...roots.map(r => r.findAll(() => true)));
+  let visited = 0;
+  function* layers() { for (const r of roots) { yield r; yield* descendants(r); } }
   const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.type === 'VARIABLE_ALIAS' && x.id) ids.add(x.id); else Object.values(x).forEach(walk); };
-  for (const nd of nodes) {
+  for (const nd of layers()) {
+    if (++visited % 128 === 0) await yieldHost();
     try { walk(nd.boundVariables); walk(nd.fills); walk(nd.strokes); walk(nd.effects); } catch (e) { /* mixed values */ }
     try { ['textStyleId', 'fillStyleId', 'strokeStyleId', 'effectStyleId'].forEach(k => { const v = nd[k]; if (typeof v === 'string' && v) styleIds.add(v); }); } catch (e) { /* mixed */ }
     if (nd.type === 'INSTANCE') {
@@ -1589,20 +1852,67 @@ async function extractComponent(n, pageName) {
     variants: isSet ? n.children.length : 1, properties, states, tokens: [], dependencies: Object.keys(nested).sort(), _nested: Object.values(nested), _tokenIds: [...ids], _styleIds: [...styleIds] } };
 }
 
+// Read library aliases without importing them into Figma or exporting unrelated library tokens.
+async function libraryAliases(api, local, collections) {
+  const byId = Object.assign({}, local), colById = Object.assign({}, collections);
+  if (!api.getVariableByIdAsync || !api.getVariableCollectionByIdAsync) return { byId, colById };
+  const seen = new Set(Object.keys(local)), pending = new Map();
+  let frontier = Object.values(local);
+  for (let depth = 0; depth < 24 && frontier.length; depth++) {
+    const ids = [];
+    frontier.forEach(v => Object.values(v.valuesByMode).forEach(a => {
+      if (!a || a.type !== 'VARIABLE_ALIAS' || seen.has(a.id)) return;
+      seen.add(a.id);
+      ids.push(a.id);
+    }));
+    frontier = [];
+    for (let i = 0; i < ids.length; i += 8) {
+      if (i % 64 === 0) await yieldHost();
+      await Promise.all(ids.slice(i, i + 8).map(async id => {
+        try {
+          const v = await api.getVariableByIdAsync(id);
+          if (!v) return;
+          const cid = v.variableCollectionId;
+          if (!colById[cid]) {
+            if (!pending.has(cid)) pending.set(cid, api.getVariableCollectionByIdAsync(cid));
+            const col = await pending.get(cid);
+            if (!col) return;
+            colById[cid] = col;
+          }
+          byId[id] = v;
+          frontier.push(v);
+        } catch (_) { /* Access denied or deleted. Keep the unresolved finding. */ }
+      }));
+    }
+  }
+  return { byId, colById };
+}
 async function buildDraft(sel, quiet) {
   const say = (v, l) => { if (!quiet) prog(v, l); };
   say(5, 'Reading variables…');
   const allVars = await figma.variables.getLocalVariablesAsync(), cols = await figma.variables.getLocalVariableCollectionsAsync(), byId = {}, colById = {};
   allVars.forEach(v => byId[v.id] = v); cols.forEach(c => colById[c.id] = c);
+  const linked = await libraryAliases(figma.variables, byId, colById);
+  const tokenId = v => 'token.' + v.name.split('/').map(slug).join('.');
+  const counts = new Map();
+  allVars.forEach(v => counts.set(tokenId(v), (counts.get(tokenId(v)) || 0) + 1));
   const mk = (v, dep) => {
     const col = colById[v.variableCollectionId], modes = {}, chainIds = [], aliasIds = {};
-    col.modes.forEach(m => { const r = resolve(v, m.modeId, byId, colById); chainIds.push(...r.ids); aliasIds[m.name] = r.ids.slice(); delete r.ids; modes[m.name] = r; });
+    const ordered = col.modes.slice().sort((a, b) => Number(b.modeId === col.defaultModeId) - Number(a.modeId === col.defaultModeId));
+    ordered.forEach(m => { const r = resolve(v, m.modeId, linked.byId, linked.colById); chainIds.push(...r.ids.filter(id => byId[id])); aliasIds[m.name] = r.ids.slice(); delete r.ids; modes[m.name] = r; });
     const [cat, src] = category(v), first = v.valuesByMode[col.defaultModeId], semantic = !!(first && first.type === 'VARIABLE_ALIAS');
-    return { id: 'token.' + v.name.split('/').map(slug).join('.'), figmaId: v.id, name: v.name, type: v.resolvedType, category: cat, categorySource: src, collection: col.name, collectionId: col.id, defaultMode: (col.modes.find(m => m.modeId === col.defaultModeId) || col.modes[0]).name,
+    return { id: tokenId(v) + (counts.get(tokenId(v)) > 1 ? '.' + nameHash(v.id) : ''), figmaId: v.id, name: v.name, type: v.resolvedType, category: cat, categorySource: src, collection: col.name, collectionId: col.id, defaultMode: (col.modes.find(m => m.modeId === col.defaultModeId) || col.modes[0]).name,
       role: semantic ? 'semantic' : 'primitive', roleStatus: 'observed', roleSource: semantic ? 'figma-alias' : 'figma-value', origin: dep ? 'dependency' : 'selection', requiredBy: [], modes, aliasIds, usedBy: [], _chainIds: chainIds };
   };
   const tokens = [], have = new Set();
-  allVars.forEach(v => { if (sel.collectionIds.includes(v.variableCollectionId) && (!sel.categories || sel.categories.includes(category(v)[0]))) { tokens.push(mk(v, false)); have.add(v.id); } });
+  const chosenCollections = new Set(sel.collectionIds);
+  for (let i=0; i<allVars.length; i++) {
+    if (i && i % 128 === 0) await yieldHost();
+    const v = allVars[i];
+    if (chosenCollections.has(v.variableCollectionId) && (!sel.categories || sel.categories.includes(category(v)[0]))) {
+      tokens.push(mk(v, false)); have.add(v.id);
+    }
+  }
 
   say(20, 'Reading styles…');
   ICON = { cache: {}, map: {}, smallN: 0 }; BYID = byId; STYN = {}; ICON_RULES = Object.assign({}, ICON_DEFAULT, sel.iconRules || {});
@@ -1615,28 +1925,41 @@ async function buildDraft(sel, quiet) {
     }
   }
   const components = [], screens = [], pagesOut = [];
-  // Screens are evidence from the chosen pages; the component library is not a per-run
-  // choice — every COMPONENT / COMPONENT_SET in the file is exported, from every page.
-  for (let pi = 0; pi < sel.pageIds.length; pi++) {
-    const page = await figma.getNodeByIdAsync(sel.pageIds[pi]);
-    if (!page || page.type !== 'PAGE') continue;
-    await page.loadAsync(); pagesOut.push(page.name);
-    (await topFrames(page)).forEach(c => { if (screens.length < 200) screens.push({ name: c.name, page: page.name, id: c.id, w: Math.round(c.width) }); });
+  const scoped = sel.componentScope === 'selected', selected = new Set(sel.pageIds);
+  const pages = figma.root.children.filter(p => p.type === 'PAGE' && (!scoped || selected.has(p.id)));
+  const seen = new Set(), refs = new Set(sel.refFrameIds || []);
+  let visited = 0;
+  async function include(node, name) {
+    if (!node || node.remote || seen.has(node.id)) return;
+    seen.add(node.id);
+    const r = await extractComponent(node, name);
+    components.push(r.comp); issues.push(...r.issues);
+    if (seen.size % 5 === 0) await yieldHost();
   }
-  const scans = [];
-  let totalC = 0;
-  for (const page of figma.root.children.filter(p => p.type === 'PAGE')) {
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    say(30 + Math.round(48 * i / pages.length), 'Reading page ' + (i+1) + '/' + pages.length + ' · ' + page.name);
+    await yieldHost();
     await page.loadAsync();
-    const found = page.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter(n => !(n.type === 'COMPONENT' && n.parent && n.parent.type === 'COMPONENT_SET'));
-    if (found.length) { scans.push({ page, found }); totalC += found.length; }
-  }
-  let done = 0;
-  for (const { page, found } of scans) {
-    for (let i = 0; i < found.length; i++) {
-      done++;
-      say(30 + Math.round((done / Math.max(1, totalC)) * 50), 'Component ' + done + '/' + totalC + ': ' + found[i].name);
-      const r = await extractComponent(found[i], page.name); components.push(r.comp); issues.push(...r.issues);
-      if (done % 10 === 0) await new Promise(res => setTimeout(res, 0));
+    if (selected.has(page.id)) {
+      pagesOut.push(page.name);
+      for (const c of await topFrames(page)) {
+        if (screens.length < 200) screens.push({ name:c.name, page:page.name, id:c.id, w:Math.round(c.width) });
+        if (!scoped || !refs.has(c.id)) continue;
+        for (const layer of descendants(c, n => n.type === 'INSTANCE')) {
+          if (++visited % 128 === 0) await yieldHost();
+          if (layer.type !== 'INSTANCE') continue;
+          const main = await layer.getMainComponentAsync().catch(() => null);
+          if (!main || main.remote) continue;
+          const family = main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : main;
+          await include(family, pageOf(family));
+        }
+      }
+    }
+    const stop = n => n.type === 'INSTANCE' || n.type === 'COMPONENT_SET' || n.type === 'COMPONENT';
+    for (const node of descendants(page, stop)) {
+      if (++visited % 128 === 0) await yieldHost();
+      if (node.type === 'COMPONENT_SET' || node.type === 'COMPONENT') await include(node, page.name);
     }
   }
 
@@ -1656,7 +1979,10 @@ async function detect(sel) {
   post('deps', { plan, selected: { components: D.components.length, tokens: D.tokens.length } });
 }
 
-async function analyze(sel, ctxForm, dd) {
+async function analyze(sel, ctxForm, dd, compact) {
+  MODEL = null;
+  if (compact) DRAFT = null;
+  for (const key in THUMBS) delete THUMBS[key];
   await figma.clientStorage.setAsync('sel2', sel);
   const D = DRAFT && DRAFT.key === selKey(sel) ? DRAFT : await buildDraft(sel, false);
   prog(82, 'Resolving dependencies…');
@@ -1690,6 +2016,7 @@ async function analyze(sel, ctxForm, dd) {
   const icons = Object.values(ICON.map).map(r => ({ id: 'icon.' + slug(r.name), figmaId: r.id, name: r.name, named: !r.unnamed, label: 'Icon', kind: r.kind, w: r.w, h: r.h, confidence: r.score, evidence: r.evidence, usedIn: [...r.usedIn].sort(), svg: '' })).sort((a, b) => (a.named === b.named ? a.name.localeCompare(b.name) : a.named ? -1 : 1));
   if (sel.iconSvg) { prog(92, 'Exporting icon SVG…'); for (const ic of icons.slice(0, 150)) { try { const c = ICON.cache[ic.figmaId], sv = c && c.base ? await c.base.exportAsync({ format: 'SVG_STRING' }) : ''; ic.svg = sv && sv.length <= 8000 ? sv.replace(/<\?xml[^>]*>\s*/, '') : ''; } catch (e) { /* skip */ } } }
   const refs = [], refReport = { ok: [], failed: [] }, refIds = sel.refFrameIds || [];
+  const tokMap = refTokenMap(tokens, D.styles);
   for (let ri = 0; ri < refIds.length; ri++) {
     const id = refIds[ri], from = 80 + Math.round((ri / Math.max(1, refIds.length)) * 15), to = 80 + Math.round(((ri + 1) / Math.max(1, refIds.length)) * 15);
     prog(from, 'Reference ' + (ri + 1) + '/' + refIds.length);
@@ -1697,7 +2024,7 @@ async function analyze(sel, ctxForm, dd) {
       const nd = await figma.getNodeByIdAsync(id);
       if (nd && nd.type === 'FRAME') {
         prog(from, 'Reference ' + (ri + 1) + '/' + refIds.length + ': ' + nd.name);
-        const rf = await refFrame(nd, D.byId, getEngine(sel), refTokenMap(tokens, D.styles), sel);
+        const rf = await refFrame(nd, D.byId, getEngine(sel), tokMap, sel);
         refs.push(rf); refReport.ok.push({ id: rf.id, name: rf.name, nodes: rf.nodes, engine: rf.engine, images: (rf.files || []).length, notes: rf.notes || [] });
       } else refReport.failed.push({ id, name: nd ? nd.name : id, reason: 'Not a top-level frame' });
     } catch (e) {
@@ -1705,12 +2032,12 @@ async function analyze(sel, ctxForm, dd) {
       issues.push({ code: 'REFERENCE_FAILED', severity: 'warning', entityId: id, message: 'Frame could not be converted to code: ' + why, recovery: 'Deselect it or simplify the frame.' });
     }
     prog(to, 'Reference ' + (ri + 1) + '/' + refIds.length + ' rendered');
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await yieldHost();
   }
   const E = getEngine(sel), compExport = { ok: [], failed: [], engine: E ? E.id + '@' + E.version : null };
   if (E && typeof E.exportComponent === 'function') {
     prog(96, 'Rendering component HTML…');
-    const tokMap = refTokenMap(tokens, D.styles), classNames = new Set(), totalHtml = designComps.reduce((n, c) => n + (c.kind === 'component-set' ? c.variants || 1 : 1), 0); let rendered = 0;
+    const classNames = new Set(), totalHtml = designComps.reduce((n, c) => n + (c.kind === 'component-set' ? c.variants || 1 : 1), 0); let rendered = 0;
     for (const c of designComps) {
       let nd;
       try { nd = await figma.getNodeByIdAsync(c.figmaId); if (!nd) throw new Error('Node is no longer in the file'); } catch (e) { compExport.failed.push({ id: c.id, name: c.name, reason: String((e && e.message) || e) }); continue; }
@@ -1720,9 +2047,9 @@ async function analyze(sel, ctxForm, dd) {
         if (rendered % 5 === 1) prog(96, 'Component HTML ' + rendered + '/' + totalHtml);
         try {
           const r = await withTimeout(E.exportComponent(variant, tokMap, { matchColorsByValue: sel.refMatchColors !== false, embedImages: true }, classNames), ENGINE_RENDER_TIMEOUT_MS, 'Component "' + name + '"');
-          compExport.ok.push({ id: isDefault ? c.id : c.id + '.variant.' + slug(variant.id), name, figmaId: isDefault ? c.figmaId : variant.id, nodeId: variant.id, variantOf: isDefault ? null : c.figmaId, isDefault, className: r.className, html: r.html, css: r.css, w: r.width, h: r.height, nodes: r.nodes, vars: r.vars, meta: r.metadata || null });
+          compExport.ok.push({ id: isDefault ? c.id : c.id + '.variant.' + slug(variant.id), name, figmaId: isDefault ? c.figmaId : variant.id, nodeId: variant.id, variantOf: isDefault ? null : c.figmaId, isDefault, className: r.className, html: r.html, css: r.css, w: r.width, h: r.height, nodes: r.nodes, vars: r.vars, fonts: r.fonts || {}, meta: r.metadata || null });
         } catch (e) { compExport.failed.push({ id: isDefault ? c.id : c.id + '.variant.' + slug(variant.id), name, figmaId: variant.id, reason: String((e && e.message) || e) }); }
-        if (rendered % 5 === 0) await new Promise(res => setTimeout(res, 0));
+        if (rendered % 2 === 0) await yieldHost();
       }
     }
     compExport.coverage = { sourceFamilies: designComps.length, sourceVariants: totalHtml, exportedFamilies: new Set(compExport.ok.map(x => x.variantOf || x.figmaId)).size, exportedVariants: compExport.ok.length, failedVariants: compExport.failed.length };
@@ -1730,7 +2057,7 @@ async function analyze(sel, ctxForm, dd) {
   }
   const nSty = D.styles.text.length + D.styles.paint.length + D.styles.effect.length, autoDesc = 'Design system file with ' + designComps.length + ' component(s), ' + tokens.length + ' token(s) and ' + nSty + ' style(s) across ' + D.pagesOut.length + ' page(s).';
   D.cols.filter(c => sel.collectionIds.includes(c.id)).forEach(c => facts.push('Variable collection "' + c.name + '" has ' + c.modes.length + ' mode(s): ' + c.modes.map(m => m.name).join(', ')));
-  if (designComps.length) facts.push('The file contains ' + designComps.length + ' component(s) or component set(s) across all pages.');
+  if (designComps.length) facts.push('The file contains ' + designComps.length + ' component(s) or component set(s) in the export scope.');
   MODEL = { icons, iconPack: sel.iconPack || '', adherence: sel.adherence === undefined || sel.adherence === null ? 3 : clampLevel(sel.adherence), refs, refEmbed: sel.refEmbedImages === true, refCss: sel.refCss === 'shared' ? 'shared' : 'standalone', rootVars: rootVars(tokens), fileName: figma.root.name, pages: D.pagesOut, tokens, styles: D.styles, components: designComps, screens: D.screens, collections: D.cols.filter(c => sel.collectionIds.includes(c.id)).map(c => ({ id: c.id, name: c.name, defaultMode: (c.modes.find(m => m.modeId === c.defaultModeId) || c.modes[0]).name, modes: c.modes.map(m => m.name), modeMap: Object.fromEntries(c.modes.map(m => [m.name, m.modeId])) })),
     componentHtml: compExport,
     scope: { pageIds: (sel.pageIds || []).slice(), collectionIds: (sel.collectionIds || []).slice(), categories: sel.categories || null, styles: sel.styles !== false, icons: sel.icons !== false, referenceFrameIds: (sel.refFrameIds || []).slice() },
@@ -1743,8 +2070,9 @@ async function analyze(sel, ctxForm, dd) {
   Object.keys(heur).sort().forEach(c => review.push({ id: 'cat:' + c, kind: 'Low confidence', title: 'Category "' + c + '" was inferred from variable names', detail: heur[c].length + ' token(s)', confidence: 0.7, evidence: heur[c].slice(0, 3), decidable: true }));
   MODEL.context.inferences.forEach(i => review.push({ id: i.id, kind: 'Context inference', title: i.statement, detail: 'from pasted context', confidence: i.confidence, evidence: i.evidence, decidable: true }));
   MODEL.validation.issues.filter(i => i.severity === 'error' || i.code.indexOf('DEPENDENCY_') === 0).slice(0, 60).forEach((i, k) => review.push({ id: 'iss:' + k, kind: i.code === 'DEPENDENCY_EXCLUDED' || i.code === 'DEPENDENCY_MISSING_COMPONENT' ? 'Missing dependency' : 'Unresolved reference', title: i.code + ' · ' + i.entityId, detail: i.message + ' ' + i.recovery, confidence: 1, evidence: [], decidable: false }));
-  prog(100, 'Done');
-  post('analysis', { summary: { pages: D.pagesOut.length, tokens: tokens.length, deps: MODEL.depSummary.tokens + MODEL.depSummary.components, components: designComps.length, componentsHtml: compExport.ok.length, styles: D.styles.text.length + D.styles.paint.length + D.styles.effect.length, screens: D.screens.length, icons: icons.length, refs: refs.length }, validation: MODEL.validation, review, refReport, compReport: { ok: compExport.ok.length, failed: compExport.failed, engine: compExport.engine } });
+  checkBuild();
+  prog(compact ? 97 : 100, 'Analysis complete');
+  post('analysis', { summary: { pages: D.pagesOut.length, tokens: tokens.length, deps: MODEL.depSummary.tokens + MODEL.depSummary.components, components: designComps.length, componentsHtml: compExport.ok.length, styles: D.styles.text.length + D.styles.paint.length + D.styles.effect.length, screens: D.screens.length, icons: icons.length, refs: refs.length }, validation: compact ? null : MODEL.validation, review: compact ? [] : review, refReport: compact ? null : refReport, compReport: { ok: compExport.ok.length, failed: compExport.failed, engine: compExport.engine } });
 }
 
 // ---------- Validation ----------
@@ -1798,7 +2126,7 @@ async function resizeUi(msg) {
 
 if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   try {
-    if (msg.type === 'discover') await discover();
+    if (msg.type === 'discover') await discover(msg.compact);
     else if (msg.type === 'detect') await detect(msg.sel);
     else if (msg.type === 'frames') await listFrames(msg);
     else if (msg.type === 'frame-thumb') await frameThumb(msg);
@@ -1809,12 +2137,28 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
       d.files = msg.files || []; post('prompt-result', { text: buildPrompt(msg.opts, d), hasModel: !!MODEL, defaults: { name: d.name, platform: (d.platforms || [])[0] || '', language: d.language || '', direction: d.direction || '' } });
     }
     else if (msg.type === 'parse-context') post('context-parsed', parseContext(msg.text));
-    else if (msg.type === 'analyze') await analyze(msg.sel, msg.ctx, msg.dd);
-    else if (msg.type === 'generate') { if (!MODEL) throw new Error('Run the analysis first.'); if (msg.adherence !== undefined && msg.adherence !== null) MODEL.adherence = clampLevel(msg.adherence); { const out = gen(MODEL, msg.mode, msg.rejected, msg.rejInf); sendFiles(out, MODEL.lint); } }
+    else if (msg.type === 'cancel-export') cancelBuild = !!(MODEL || DRAFT || activeAnalysis);
+    else if (msg.type === 'analyze') {
+      cancelBuild = false;
+      activeAnalysis = true;
+      try { await analyze(msg.sel, msg.ctx, msg.dd, msg.compact); } finally { activeAnalysis = false; }
+    }
+    else if (msg.type === 'generate') { if (!MODEL) throw new Error('Run the analysis first.'); if (msg.adherence !== undefined && msg.adherence !== null) MODEL.adherence = clampLevel(msg.adherence); { if (msg.compact) await yieldHost(); const out = gen(MODEL, msg.mode, msg.rejected, msg.rejInf); if (msg.compact) {
+        const lint = { score: MODEL.lint.score };
+        MODEL = DRAFT = null;
+        ICON = { cache: {}, map: {}, smallN: 0 }; BYID = {}; STYN = {};
+        activeAnalysis = true;
+        try { await streamPackage(out, lint); } finally { activeAnalysis = false; }
+      } else sendFiles(out, MODEL.lint); } }
     else if (msg.type === 'build') await build(msg.items);
     else if (msg.type === 'settings-set') await figma.clientStorage.setAsync('settings', msg.data);
     else if (msg.type === 'reset') { await figma.clientStorage.deleteAsync('sel2'); figma.notify('Saved selection cleared'); }
     else if (msg.type === 'close') figma.closePlugin();
-  } catch (e) { post('error', { message: String((e && e.message) || e) }); }
+  } catch (e) {
+    if (e && e.message === 'EXPORT_CANCELLED') {
+      MODEL = DRAFT = null; cancelBuild = false;
+      post('export-cancelled', {});
+    } else post('error', { message: String((e && e.message) || e) });
+  }
 };
-if (typeof module !== 'undefined') module.exports = { sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+if (typeof module !== 'undefined') module.exports = { libraryAliases, previewHtml, sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };

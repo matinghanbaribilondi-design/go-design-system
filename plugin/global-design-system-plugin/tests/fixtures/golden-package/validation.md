@@ -24,7 +24,7 @@
 
 | Check | Result | Detail |
 |---|---|---|
-| Total Markdown size is small enough for an AI context | pass | ≈ 3739 tokens (limit 30000) |
+| Total Markdown size is small enough for an AI context | pass | ≈ 5023 tokens (limit 30000) |
 | Icon library is summarized, not dumped | pass | 0 icon rows (limit 80) |
 | Component names and IDs are unique | pass | 0 duplicate(s) |
 | No floating-point noise in numbers | pass | 0 value(s) |

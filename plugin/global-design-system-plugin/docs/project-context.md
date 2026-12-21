@@ -37,7 +37,7 @@ Figma / API → Global Design System Package → AI Agent / Developer
 - Reference HTML برای Frameهای انتخاب‌شده
 - الگوهای ساختاری مشاهده‌شده با Fingerprint و Evidence
 - Index بازیابی هدفمند Context
-- قواعد کار AI در `SKILL.md` و `ai-control.md`
+- قواعد کار AI در `AGENTS.md`، `SKILL.md` و `ai-control.md`، همراه کاتالوگ فشرده `agent/context.json`
 - Validation و Verify مستقل
 - Manifest با Provenance، Capability، Limitation و Fingerprint فایل‌ها
 
@@ -155,7 +155,7 @@ Figma document
 
 ### 5.2 Component Graph
 
-- همهٔ Component و Component Setها از همهٔ صفحات
+- کامپوننت‌ها از صفحه‌های انتخابی و وابستگی‌های مرتبط، با امکان انتخاب همهٔ صفحات
 - همهٔ Variantهای Component Set
 - Instanceهای واقعی مشاهده‌شده در Referenceها
 - Tokenهای Bound
@@ -169,7 +169,7 @@ Figma document
 - هر Frame انتخاب‌شده ⇢ یک HTML مستقل با نام خود Frame
 - Frame داخل Frame به‌عنوان Reference جدا ارائه نمی‌شود
 - Sectionها وارد می‌شوند اما خودشان Reference نمی‌شوند
-- Standalone CSS پیش‌فرض
+- Shared CSS پیش‌فرض رابط
 - Shared CSS اختیاری با لینک `../tokens.css`
 - Fallback صریح اگر Shared قابل‌اتکا نباشد
 - Timeout ۳۰ ثانیه برای هر Render
@@ -325,10 +325,10 @@ Modeهای تولید:
 
 | Mode | فایل در Golden | کاربرد |
 |---|---:|---|
-| `minimal` | 6 | حداقل Context |
-| `standard` | 13 | پکیج متعارف |
-| `full` | 17 | Metadata و Manifest |
-| `agent` | 18 | Rule IDهای ماشینی |
+| `minimal` | 8 | حداقل Context و راهنمای Agent |
+| `standard` | 18 | پکیج متعارف و راهنماهای تخصصی |
+| `full` | 24 | Metadata، Manifest و Verify مستقل |
+| `agent` | 25 | Rule IDهای ماشینی |
 
 UI همیشه `full` می‌خواهد. تعداد واقعی با Component و Reference بیشتر می‌شود.
 
@@ -339,6 +339,8 @@ UI همیشه `full` می‌خواهد. تعداد واقعی با Component و 
 | `tokens.css` | تنها منبع مقدار |
 | `design.md` | توصیف سیستم، قواعد و Project Context |
 | `SKILL.md` | Workflow و Retrieval |
+| `AGENTS.md` | دستورالعمل اجرایی پیش‌بررسی، بازاستفاده و تحویل |
+| `agent/context.json` | وضعیت سلامت و کاتالوگ فشردهٔ رفرنس‌ها و Variantها |
 | `ai-control.md` | سطح آزادی و قواعد سخت |
 | `components/index.json` | Graph، Pattern، Pointer به Reference |
 | `reference/index.json` | Metadata و Evidence Reference |
@@ -427,16 +429,16 @@ npm test
 
 پوشش فعلی:
 
-- 56 تست Core
+- 57 تست Core
 - Figma Mock
 - UI Static Contract
 - Runtime Sandbox Contract
 - Engine Source Drift
 - Reference Timeout
-- Golden 13 فایل
+- Golden 18 فایل
 - Package Verify + Schema
 - UI Verify
-- ZIP Round-trip 19 فایل
+- ZIP Round-trip 25 فایل
 - AI Benchmark Evaluator Contract
 - Docs Consistency
 
@@ -467,7 +469,7 @@ scripts/
   benchmark.mjs        Performance
   benchmark-ai.mjs     AI benchmark evaluator
 
-schemas/               هفت Schema توسعه
+schemas/               هشت Schema توسعه
 tests/                 تست‌ها و Fixtureها
 docs/                  مستندات
 benchmark/ai/          Benchmark Contract

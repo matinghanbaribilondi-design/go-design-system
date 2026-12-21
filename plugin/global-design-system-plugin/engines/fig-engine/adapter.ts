@@ -39,6 +39,7 @@ export const capabilities: string[] = ['frame', 'component', 'markers', 'metadat
 export interface TokenMap {
   /** Figma variable id -> css variable name (e.g. "--color-primary") */
   variables: Record<string, string>;
+  values?: Record<string, string>;
   /** Figma paint/effect style id -> css variable name (e.g. "--shadow-card") */
   styles: Record<string, string>;
   /** hex color (#RRGGBB or #RRGGBBAA) -> css variable name; used only when matchColorsByValue is on */
@@ -92,6 +93,7 @@ export interface FrameStructureNode {
 }
 
 export interface ComponentResult {
+  fonts: Record<string, number[]>;
   engine: string;
   version: string;
   /** Figma node id of the exported component. */
@@ -202,7 +204,7 @@ function buildRegistry(tokens: TokenMap, matchColors: boolean): VariablesExportR
     name: css,
     cssVarName: css,
     type,
-    value: '',
+    value: tokens.values?.[key] ?? '',
   });
   Object.keys(tokens.variables || {}).forEach((k) => tokensMap.set(k, mk(k, tokens.variables[k]!)));
   Object.keys(tokens.styles || {}).forEach((k) => tokensMap.set(k, mk(k, tokens.styles[k]!)));
@@ -223,7 +225,8 @@ function buildRegistry(tokens: TokenMap, matchColors: boolean): VariablesExportR
     modeClasses: new Map(),
     resolveColor: (color: RGB, opacity = 1, boundVarId?: string | null, styleId?: string | null) => {
       const bound = (boundVarId && tokensMap.get(boundVarId)) || (styleId && tokensMap.get(styleId)) || null;
-      if (bound) return `var(${bound.cssVarName})`;
+      // A stale or mode-specific binding must not repaint the observed node.
+      if (bound && (!bound.value || hexKey(bound.value) === normalizeColorKey(color, opacity))) return `var(${bound.cssVarName})`;
       const byValue = matchColors ? colorValueMap.get(normalizeColorKey(color, opacity)) : undefined;
       if (byValue) return `var(${byValue.cssVarName})`;
       return opacity >= 1 ? figmaColorToHex(color) : figmaColorToRgba(color, opacity);
@@ -377,7 +380,7 @@ export async function exportFrame(node: SceneNode, tokens: TokenMap, o: ExportOp
     height: Math.round(node.height),
     bodyHtml: body,
     css,
-    vars: varsOf(css),
+    vars: varsOf(css + '\n' + body),
     links: Array.from(new Set(links)),
     fonts: fontsOf(node, rtl),
     rtl,
@@ -434,7 +437,8 @@ export async function exportComponent(
     height: Math.round(root.height),
     html,
     css,
-    vars: varsOf(css),
+    vars: varsOf(css + '\n' + html),
+    fonts: fontsOf(node, rtl),
     nodes: count.nodes,
     metadata: componentMeta(root),
     files: Array.from(fileMap.entries()).map(([path, base64]) => ({ path, base64 })),

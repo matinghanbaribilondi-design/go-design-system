@@ -140,16 +140,16 @@ Suiteها به ترتیب:
 ### نتیجهٔ مرجع
 
 ```text
-56 core tests passed
+57 core tests passed
 figma-mock tests passed
 UI static contract tests passed
 runtime sandbox contract tests passed
 engine source drift tests passed: 40 files
 reference timeout tests passed
-golden tests passed: 13 files
+golden tests passed: 18 files
 verify tests passed
 verify UI tests passed: 10 rule families
-ZIP round-trip passed: 19 files
+ZIP round-trip passed: 26 files
 AI benchmark evaluator tests passed
 docs consistency tests passed
 ```

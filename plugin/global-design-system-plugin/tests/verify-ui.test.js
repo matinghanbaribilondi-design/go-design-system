@@ -35,6 +35,22 @@ const { pathToFileURL } = require('node:url');
   assert.ok(verifyUI(fixture('ui-pass'), temp).findings.some(f => f.code === 'UI_PACKAGE_INVALID'));
   fs.rmSync(temp, { recursive: true, force: true });
 
+  const strictUi = fs.mkdtempSync(path.join(os.tmpdir(), 'gds-strict-ui-'));
+  try {
+    fs.copyFileSync(path.join(pkg, 'tokens.css'), path.join(strictUi, 'tokens.css'));
+    fs.copyFileSync(path.join(pkg, 'components.css'), path.join(strictUi, 'components.css'));
+    const markup = '<html><head><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"></head><body><button data-component-family-id="set:1" data-component-id="v:medium" class="button-golden">Continue</button></body></html>';
+    fs.writeFileSync(path.join(strictUi, 'index.html'), markup);
+    fs.writeFileSync(path.join(strictUi, 'app.css'), '.custom { padding: var(--spacing-16); }');
+    const strictPass = verifyUI(strictUi, pkg, { strict: true });
+    assert.equal(strictPass.errors, 0, JSON.stringify(strictPass.findings));
+    assert.ok(strictPass.metrics.usedPackageTokens.includes('--spacing-16'));
+    fs.writeFileSync(path.join(strictUi, 'app.css'), ':root { --new-token: var(--spacing-16); --color-primary: var(--color-blue-600); } .custom { padding: var(--new-token); }');
+    fs.writeFileSync(path.join(strictUi, 'index.html'), '<html><body><button>Continue</button></body></html>');
+    const strictFail = verifyUI(strictUi, pkg, { strict: true });
+    ['UI_TOKEN_REDEFINED', 'UI_TOKEN_UNAPPROVED', 'UI_TOKEN_UNDEFINED', 'UI_COMPONENT_EVIDENCE_MISSING'].forEach(code => assert.ok(strictFail.findings.some(f => f.code === code), code));
+  } finally { fs.rmSync(strictUi, { recursive: true, force: true }); }
+
   const cli = spawnSync(process.execPath, [verifyScript, 'ui', fixture('ui-fail'), '--package', pkg, '--json'], { encoding: 'utf8' });
   assert.equal(cli.status, 1, cli.stderr); const output = JSON.parse(cli.stdout);
   assert.equal(output.mode, 'ui'); assert.ok(output.findings.some(f => f.code === 'UI_LITERAL_COLOR'));

@@ -5,8 +5,8 @@ const OUT_DIR = require('node:path').join(os.tmpdir(), 'gds-refout');
 const out = [], store = {}, sizes = [];
 const mkVariant = (name, w, h, extra) => Object.assign({ id: 'v:' + name, type: 'COMPONENT', name, width: w, height: h, findAll: () => [], layoutMode: 'HORIZONTAL', itemSpacing: 8, paddingTop: 0, paddingRight: 16, paddingBottom: 0, paddingLeft: 16, cornerRadius: 8,
   boundVariables: { height: { type: 'VARIABLE_ALIAS', id: 'var:size' }, paddingLeft: { type: 'VARIABLE_ALIAS', id: 'var:space' } }, fills: [{ type: 'SOLID', color: { r: 0.247, g: 0.435, b: 0.71 }, opacity: 1, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'var:primary' } } }], strokes: [], textStyleId: '' }, extra || {});
-const label = { id: 't1', type: 'TEXT', name: 'Label', fontSize: 14, textStyleId: 'S:text2', boundVariables: {}, characters: 'Go' };
-const small = mkVariant('Size=Small', 80, 32, { variantProperties: { Size: 'Small' } }), med = mkVariant('Size=Medium', 96, 40, { findAll: () => [label], textStyleId: '', variantProperties: { Size: 'Medium' } });
+const label = { id: 't1', type: 'TEXT', name: 'Label', getStyledTextSegments: () => [], fontSize: 14, textStyleId: 'S:text2', boundVariables: {}, characters: 'Go' };
+const small = mkVariant('Size=Small', 80, 32, { variantProperties: { Size: 'Small' } }), med = mkVariant('Size=Medium', 96, 40, { children: [label], findAll: () => [label], textStyleId: '', variantProperties: { Size: 'Medium' } });
 const set = { id: 'set:1', type: 'COMPONENT_SET', name: 'Button', description: '', width: 96, height: 40, children: [small, med], componentPropertyDefinitions: { 'Size': { type: 'VARIANT', defaultValue: 'Medium', variantOptions: ['Small', 'Medium'] } }, findAll: () => [], boundVariables: {} };
 small.parent = set; med.parent = set;
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
@@ -55,7 +55,7 @@ const styles = {
   effect: [{ id: 'S:eff1', type: 'EFFECT', name: 'Shadow/1', effects: [{ type: 'DROP_SHADOW', offset: { x: 0, y: 4 }, radius: 8, spread: 0, color: { r: 0, g: 0, b: 0, a: 0.25 } }] }] };
 const libStyle = { id: 'S:text2', type: 'TEXT', remote: true, name: 'Lib/Body', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 14, lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 } };
 global.__html__ = '';
-global.figma = { base64Encode: b => Buffer.from(b).toString('base64'), getImageByHash: () => null, showUI() {}, root: { name: 'Acme', children: [page, otherPage] }, loadAllPagesAsync: async () => {}, notify() {}, closePlugin() {},
+global.figma = { base64Encode: b => Buffer.from(b).toString('base64'), getImageByHash: () => null, showUI() {}, root: { name: 'Acme', children: [page, otherPage] }, loadAllPagesAsync: async () => { throw Error('Must never load all pages'); }, notify() {}, closePlugin() {},
   ui: { postMessage: m => out.push(m), resize: (w, h) => sizes.push([w, h]) }, clientStorage: { getAsync: async k => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async k => { delete store[k]; } },
   variables: { getLocalVariablesAsync: async () => vars, getLocalVariableCollectionsAsync: async () => [{ id: 'c1', name: 'Theme', modes: [{ modeId: 'm1', name: 'Light' }], defaultModeId: 'm1' }] },
   getLocalTextStylesAsync: async () => styles.text, getLocalPaintStylesAsync: async () => styles.paint, getLocalEffectStylesAsync: async () => styles.effect,
@@ -66,7 +66,7 @@ const get = (arr, t) => (arr.find(m => m.type === t) || {}).data;
 const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => { if (m.type === 'file') files.push({ path: m.data.path, content: m.data.content, binary: m.data.binary }); if (m.type === 'file-chunk') { const o = parts[m.data.path] = parts[m.data.path] || { p: [], n: m.data.n, b: m.data.binary }; o.p[m.data.i] = m.data.part; } }); Object.keys(parts).forEach(k => files.push({ path: k, content: parts[k].p.join(''), binary: parts[k].b })); return files; };
 (async () => {
   const d = get(await send({ type: 'discover' }), 'discover');
-  assert.equal(d.counts.styles, 3, 'discover counts local styles'); assert.deepEqual(d.styleList.map(x => x.kind).sort(), ['effect', 'paint', 'text']); assert.equal(d.counts.components, 2, 'components are discovered on every page');
+  assert.equal(d.counts.styles, 3, 'discover counts local styles'); assert.deepEqual(d.styleList.map(x => x.kind).sort(), ['effect', 'paint', 'text']); assert.equal(d.counts.components, null, 'discovery defers expensive component counts');
   const sel = { pageIds: ['p1'], collectionIds: ['c1'], categories: null, styles: true, icons: true, iconSvg: true, componentIds: [], componentHtml: false, refFrameIds: ['fr:1', 'fr:2', 'fr:3'], adherence: 7, depPolicy: 'auto_include', sections: {}, iconPack: 'Lucide Icons' };
   const dl = await send({ type: 'discover' });
   const disc = get(dl, 'discover');
@@ -140,6 +140,10 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.match(by('ai-control.md'), /adherence_level: 7/, 'the level chosen in the Source step is the one shipped');
   assert.ok(get(await send({ type: 'generate', mode: 'standard', rejected: [], rejInf: [] }), 'files-done'), 'a generate without an explicit level keeps the chosen one');
   const fullFiles = collectFiles(await send({ type: 'generate', mode: 'full', rejected: [], rejInf: [] })), tokenMap = JSON.parse(fullFiles.find(f => f.path === 'metadata/token-map.json').content), manifest = JSON.parse(fullFiles.find(f => f.path === 'manifest.json').content);
+  const agentContext = JSON.parse(fullFiles.find(f => f.path === 'agent/context.json').content);
+  assert.ok(fullFiles.some(f => f.path === 'AGENTS.md'));
+  assert.ok(agentContext.components.some(c => c.id === 'set:1' && c.variants.some(v => v.id === 'v:Size=Medium')));
+  assert.equal(fullFiles.find(f => f.path === 'scripts/verify.mjs').content, require('../scripts/portable-verifier.cjs')(), 'the built Figma runtime exports the same verifier as development');
   assert.ok(tokenMap.tokens.every(t => t.collectionId === 'c1' && t.defaultMode === 'Light'), 'Figma collection IDs and default modes survive extraction');
   assert.equal(tokenMap.collections[0].modes[0].id, 'm1', 'mode IDs are stored per mode'); assert.deepEqual(manifest.stats.tokens, tokenMap.stats, 'manifest and token map share token accounting');
   assert.deepEqual(manifest.stats.patterns, idx.patterns.stats, 'manifest and pattern index share post-grouping counts');
@@ -162,6 +166,34 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   const gen2 = collectFiles(await send({ type: 'generate', mode: 'standard', rejected: [], rejInf: [] })); assert.match(gen2.find(f => f.path === 'reference/Home.html').content, /data-name="Home"/, 'fallback renderer output');
   delete nodes['v:Badge']; await send({ type: 'analyze', sel, ctx: { mode: 'skip' }, dd: {} }); const partialFiles = collectFiles(await send({ type: 'generate', mode: 'standard', rejected: [], rejInf: [] })), partial = JSON.parse(partialFiles.find(f => f.path === 'components/index.json').content);
   assert.equal(partial.coverage.sourceVariants, 3); assert.equal(partial.coverage.exportedVariants, 2); assert.equal(partial.coverage.failedVariants, 1); assert.match(partialFiles.find(f => f.path === 'validation.md').content, /COMPONENT_HTML_EXPORT_FAILED/, 'partial component extraction is an explicit validation error'); nodes['v:Badge'] = badge;
+  // Reproduce API Store. A local semantic color points through two remote aliases.
+  const alias = id => ({ type: 'VARIABLE_ALIAS', id });
+  vars[0].valuesByMode.m1 = alias('remote:primary');
+  const remote = { 'remote:primary': alias('remote:base'), 'remote:base': { r: 0.247, g: 0.435, b: 0.71 } };
+  figma.variables.getVariableCollectionByIdAsync = async () => ({ id: 'lib', defaultModeId: 'lib:light' });
+  figma.variables.getVariableByIdAsync = async id => ({ id, name: id, resolvedType: 'COLOR', variableCollectionId: 'lib', valuesByMode: { 'lib:light': remote[id] } });
+  async function renderLibrary() {
+    const active = sub({ refCss: 'shared' });
+    await send({ type: 'detect', sel: active });
+    const analysis = await send({ type: 'analyze', sel: active, ctx: { mode: 'skip' }, dd: {} });
+    assert.ok(get(analysis, 'analysis'), JSON.stringify(get(analysis, 'error')));
+    return new Map(collectFiles(await send({ type: 'generate', mode: 'full', rejected: [], rejInf: [] })).map(f => [f.path, f.content]));
+  }
+  const linked = await renderLibrary();
+  assert.ok(linked.get('tokens.css').includes('--color-primary: #3F6FB5;'));
+  assert.ok(linked.get('reference/Home.html').includes('href="../tokens.css"'));
+  assert.ok(linked.get('reference/Home.html').includes('background: var(--color-primary)'));
+  assert.ok(linked.get('components.css').includes('var(--color-primary)'));
+  assert.ok(linked.get('preview.html').includes('reference/Home.html'));
+  figma.variables.getVariableByIdAsync = async () => { throw Error('Library unavailable'); };
+  const denied = await renderLibrary();
+  for (const file of ['reference/Home.html', 'components.css']) {
+    assert.ok(!denied.get(file).includes('var(--color-primary)'), 'no dangling CSS variable in ' + file);
+    assert.ok(denied.get(file).toLowerCase().includes('#3f6fb5'), 'observed paint survives in ' + file);
+  }
+  assert.ok(JSON.parse(denied.get('agent/context.json')).unavailableTokens.some(t => t.figmaId === 'var:primary'));
+  vars[0].valuesByMode.m1 = remote['remote:base'];
+  await send({ type: 'detect', sel });
   const brokenVariant = mkVariant('State=Broken', 100, 40, { id: 'v:broken', variantProperties: { State: 'Broken' } });
   const brokenSet = { id: 'set:broken', type: 'COMPONENT_SET', name: 'Broken Set', description: '', width: 100, height: 40, children: [brokenVariant], findAll: () => [], boundVariables: {}, get componentPropertyDefinitions() { throw new Error('in get_componentPropertyDefinitions: Component set has existing errors'); } };
   brokenVariant.parent = brokenSet; brokenSet.parent = page; page.children.push(brokenSet); nodes['set:broken'] = brokenSet; nodes['v:broken'] = brokenVariant;

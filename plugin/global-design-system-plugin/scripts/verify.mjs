@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCHEMA_DIR = path.join(ROOT, 'schemas');
-const TEXT = /\.(?:md|html|css|json)$/i;
+const TEXT = /\.(?:md|html|css|json|mjs)$/i;
 
 function finding(code, severity, file, location, message) {
   return { code, severity, file, location: location || 'root', message };
@@ -78,6 +78,7 @@ function resolveLocal(from, raw) {
   if (!value || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return null;
   const hash = value.indexOf('#'), anchor = hash >= 0 ? value.slice(hash + 1) : '';
   value = value.slice(0, hash >= 0 ? hash : undefined).split('?')[0];
+  if (!value && anchor) return { path: from, anchor };
   try { value = decodeURIComponent(value); } catch { return { invalid: true, anchor }; }
   const parts = (value.startsWith('/') ? [] : from.split('/').slice(0, -1)).concat(value.split('/')), normalized = [];
   for (const part of parts) {
@@ -112,6 +113,7 @@ export function verifyPackage(packageDir) {
   ['SKILL.md', 'design.md', 'tokens.css'].forEach(name => { if (!files.has(name)) findings.push(finding('VERIFY_REQUIRED_FILE', 'error', name, 'root', 'Required package file is missing.')); });
 
   const schemaFor = {
+    'agent/context.json': 'agent-context.schema.json',
     'manifest.json': 'manifest.schema.json',
     'metadata/token-map.json': 'token-map.schema.json',
     'components/index.json': 'components-index.schema.json',
@@ -139,8 +141,10 @@ export function verifyPackage(packageDir) {
       let m; while ((m = re.exec(content))) checkReference(files, file, m[1] || m[2], at(), findings);
     }
     if (/\.html$/i.test(file)) {
-      const re = /\b(?:href|src|data-go)\s*=\s*["']([^"']+)["']/g, at = () => 'line ' + content.slice(0, re.lastIndex).split('\n').length;
-      let m; while ((m = re.exec(content))) checkReference(files, file, m[1], at(), findings);
+      const re = /\b(href|src|data-go)\s*=\s*["']([^"']+)["']/g, at = () => 'line ' + content.slice(0, re.lastIndex).split('\n').length;
+      const ref = (parsed['reference/index.json']?.entries || []).find(r => r.file === file);
+      const unresolved = new Set((ref?.links || []).filter(l => l.status === 'unresolved-in-package').map(l => l.destinationId));
+      let m; while ((m = re.exec(content))) { if (m[1] === 'data-go' && unresolved.has(m[2])) continue; checkReference(files, file, m[2], at(), findings); }
       if (file.startsWith('reference/') && /<script\b/i.test(content)) findings.push(finding('VERIFY_REFERENCE_SCRIPT', 'error', file, 'root', 'A standalone reference must not contain a script.'));
     }
     if (/\.(?:css|html)$/i.test(file)) {
@@ -154,7 +158,31 @@ export function verifyPackage(packageDir) {
     }
   });
 
+  // A definition in an unrelated HTML file cannot style the current document.
+  const stripComments = css => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const definitions = css => new Set(stripComments(css).match(/--[\w-]+(?=\s*:)/g) || []);
+  const canonical = definitions(files.get('tokens.css') || '');
+  files.forEach((content, file) => {
+    if (typeof content !== 'string' || !/^(?:components\.css|tokens\.css|(?:components|reference)\/.*\.html)$/.test(file)) return;
+    const css = stripComments(content), local = definitions(css);
+    const shared = file === 'components.css' || /<link\b[^>]*href=["']\.\.\/tokens\.css["']/i.test(css);
+    const missing = new Set();
+    for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      if (!local.has(name) && !(shared && canonical.has(name))) missing.add(name);
+    }
+    for (const name of missing) findings.push(finding('VERIFY_CSS_TOKEN_UNDEFINED', 'error', file, 'styles', name + ' is unavailable to this document.'));
+    if (file.startsWith('components/') && (!shared || !css.includes('href="../components.css"'))) findings.push(finding('VERIFY_COMPONENT_STYLESHEET', 'error', file, 'head', 'Component preview requires both stylesheets.'));
+  });
   const manifest = parsed['manifest.json'], tokenMap = parsed['metadata/token-map.json'], index = parsed['components/index.json'], referenceIndex = parsed['reference/index.json'], report = parsed['validation-report.json'], metadata = parsed['metadata.json'];
+  if (manifest && manifest.validation && manifest.validation.errorCount > 0) findings.push(finding('VERIFY_PACKAGE_BLOCKED', 'error', 'manifest.json', 'validation', 'The exported manifest reports ' + manifest.validation.errorCount + ' source/package errors. Resolve the affected design evidence before claiming compliance.'));
+  const context = parsed['agent/context.json'];
+  if (context) {
+    if (context.readiness && context.readiness.status === 'blocked' && !(manifest && manifest.validation && manifest.validation.errorCount > 0)) findings.push(finding('VERIFY_PACKAGE_BLOCKED', 'error', 'agent/context.json', 'readiness', 'The agent preflight reports unavailable design evidence.'));
+    const resources = Array.isArray(context.resources) ? context.resources : [];
+    ['AGENTS.md', 'SKILL.md', ...resources].forEach(file => { if (!files.has(file)) findings.push(finding('VERIFY_REQUIRED_FILE', 'error', file, 'agent/context.json', 'The agent package resource is missing.')); });
+    if (Array.isArray(context.references)) context.references.forEach(ref => { if (ref && ref.file && !files.has(ref.file)) findings.push(finding('VERIFY_REFERENCE_FILE', 'error', 'agent/context.json', 'references', 'Reference catalog file is missing: ' + ref.file)); });
+    if (Array.isArray(context.components)) context.components.forEach(family => { if (family && Array.isArray(family.variants)) family.variants.forEach(v => { if (v && v.file && !files.has(v.file)) findings.push(finding('VERIFY_COMPONENT_FILE', 'error', 'agent/context.json', 'components', 'Component catalog file is missing: ' + v.file)); }); });
+  }
   if (manifest && tokenMap) {
     if (manifest.inventory.tokens !== tokenMap.stats.sourceTokens) findings.push(finding('VERIFY_TOKEN_COUNT', 'error', 'manifest.json', 'inventory.tokens', 'Manifest token count differs from token-map sourceTokens.'));
     if (!equalJson(manifest.stats.tokens, tokenMap.stats)) findings.push(finding('VERIFY_TOKEN_STATS', 'error', 'manifest.json', 'stats.tokens', 'Manifest token statistics differ from token-map statistics.'));
@@ -245,7 +273,10 @@ function scanCssDeclarations(content, file, base, state, add) {
 }
 
 function scanDeclaration(property, value, file, location, state, add) {
-  if (property.startsWith('--')) state.localTokens.add(property);
+  if (property.startsWith('--')) {
+    state.localTokens.add(property);
+    if (state.strict) add(state.tokens.has(property) ? 'UI_TOKEN_REDEFINED' : 'UI_TOKEN_UNAPPROVED', file, location, 'Custom property ' + property + ' is declared outside the unchanged design-system stylesheets.');
+  }
   const stripped = value.replace(/var\([^)]*\)/g, ' ');
   const pure = stripped.trim(), hasLength = value => (value.match(LENGTH_LITERAL) || []).length > 0;
   const custom = property.startsWith('--') ? property.slice(2) : '';
@@ -281,14 +312,14 @@ function verifyUiAssets(raw, file, state, add, htmlAttr) {
   if (!state.available.has(targetPath)) add(htmlAttr === 'href' && !ASSET_EXT.test(targetPath) ? 'UI_LOCAL_REFERENCE' : 'UI_ASSET_MISSING', file, lineAt(state.full[file], Math.max(0, state.full[file].indexOf(raw))), 'Local target "' + raw + '" does not exist in the UI or package.');
 }
 
-export function verifyUI(uiDir, packageDir) {
+export function verifyUI(uiDir, packageDir, options = {}) {
   const root = path.resolve(uiDir), packageRoot = path.resolve(packageDir || '');
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error('UI directory does not exist: ' + root);
   if (!fs.existsSync(packageRoot) || !fs.statSync(packageRoot).isDirectory()) throw new Error('Package directory does not exist: ' + packageRoot);
   const uiFiles = readPackage(root), packageFiles = readPackage(packageRoot), findings = [], seen = new Set();
   const add = (code, file, location, message) => addUiFinding(findings, seen, code, file, location, message);
   const available = new Set([...uiFiles.keys(), ...packageFiles.keys()]);
-  const tokensCss = packageFiles.get('tokens.css'), packageTokens = new Set((tokensCss || '').match(/--[\w-]+(?=\s*:)/g) || []);
+  const tokensCss = packageFiles.get('tokens.css'), packageTokens = new Set((tokensCss || '').replace(/\/\*[\s\S]*?\*\//g, '').match(/--[\w-]+(?=\s*:)/g) || []);
   const allowedThemes = new Set(((tokensCss || '').match(/\[data-theme=["']([^"']+)["']\]/g) || []).map(x => x.replace(/^\[data-theme=["']|["']\]$/g, '')));
   if (!tokensCss) add('UI_PACKAGE_CONTEXT_MISSING', 'tokens.css', 'root', 'UI verification requires the package tokens.css.');
   let index = null;
@@ -301,7 +332,9 @@ export function verifyUI(uiDir, packageDir) {
     families.set(family.id, family); familyNames.set(family.name, family);
     (family.variants || []).forEach(variant => { if (variant.id && variant.status === 'exported') variants.set(variant.id, { variant, family }); });
   });
-  const state = { full: {}, uiFiles, packageFiles, available, tokens: new Set([...packageTokens]), localTokens: new Set(), allowedThemes, families, variants, familyNames, index, declarations: 0, componentMarkers: 0, html: 0, css: 0 };
+  const state = { full: {}, uiFiles, packageFiles, available, tokens: new Set([...packageTokens]), localTokens: new Set(), allowedThemes, families, variants, familyNames, index, declarations: 0, componentMarkers: 0, html: 0, css: 0, strict: options.strict === true };
+  const canonicalCss = new Set(['tokens.css', 'components.css'].map(p => packageFiles.get(p)).filter(Boolean).map(s => s.replace(/\r\n/g, '\n')));
+  const usedTokens = new Set();
   const htmlFiles = [...uiFiles.keys()].filter(f => /\.html?$/i.test(f));
   if (!htmlFiles.length) add('UI_SOURCE_MISSING', '.', 'root', 'No HTML files were found in the UI directory.');
   [...uiFiles.entries()].forEach(([file, content]) => { if (content !== null) state.full[file] = content; });
@@ -312,7 +345,7 @@ export function verifyUI(uiDir, packageDir) {
       state.css++;
       const opens = (content.match(/\{/g) || []).length, closes = (content.match(/\}/g) || []).length;
       if (opens !== closes) add('UI_CSS_MALFORMED', file, 'root', 'CSS has ' + opens + ' opening and ' + closes + ' closing braces.');
-      scanCssDeclarations(content, file, 0, state, add);
+      if (!state.strict || !canonicalCss.has(content.replace(/\r\n/g, '\n'))) scanCssDeclarations(content, file, 0, state, add);
       const re = /url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/g;
       let m; while ((m = re.exec(content))) verifyUiAssets(m[2], file, state, add, 'url');
     }
@@ -329,7 +362,7 @@ export function verifyUI(uiDir, packageDir) {
         const attrs = {};
         const ar = /([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
         let a; while ((a = ar.exec(tag[2]))) attrs[a[1].toLowerCase()] = a[2] === undefined ? (a[3] === undefined ? a[4] : a[3]) : a[2];
-        if (attrs.style) scanCssDeclarations(attrs.style, file, tag.index, state, add);
+        if (attrs.style) scanCssDeclarations('{' + attrs.style + '}', file, tag.index, state, add);
         ['src', 'href', 'poster'].forEach(name => { if (attrs[name] && !attrs[name].startsWith('#')) verifyUiAssets(attrs[name], file, state, add, name); });
         ['fill', 'stroke', 'color', 'stop-color', 'flood-color', 'lighting-color'].forEach(name => { const value = attrs[name]; if (value && !/^(?:none|currentcolor|transparent|inherit|initial|unset)$/i.test(value) && COLOR_LITERAL.test(value.replace(/url\([^)]*\)/gi, ' '))) add('UI_LITERAL_COLOR', file, lineAt(content, tag.index), 'Literal color in the ' + name + ' attribute. Use var(--token) or currentColor.'); });
         if (attrs['data-theme'] && !allowedThemes.has(attrs['data-theme'])) add('UI_MODE_UNSUPPORTED', file, lineAt(content, tag.index), 'Unsupported mode "' + attrs['data-theme'] + '". Package modes: ' + ([...allowedThemes].join(', ') || 'none') + '.');
@@ -356,12 +389,65 @@ export function verifyUI(uiDir, packageDir) {
   });
 
   [...uiFiles.entries()].forEach(([file, content]) => {
-    if (content === null) return;
+    if (content === null || !/\.(?:css|html?)$/i.test(file)) return;
+    if (state.strict && canonicalCss.has(content.replace(/\r\n/g, '\n'))) return;
     const vars = /var\(\s*(--[\w-]+)/g;
-    let m; while ((m = vars.exec(content))) if (!state.tokens.has(m[1]) && !state.localTokens.has(m[1])) add('UI_TOKEN_UNDEFINED', file, lineAt(content, m.index), 'Token ' + m[1] + ' is not defined in the package or this UI.');
+    let m; while ((m = vars.exec(content))) {
+      usedTokens.add(m[1]);
+      if (!state.tokens.has(m[1]) && (state.strict || !state.localTokens.has(m[1]))) add('UI_TOKEN_UNDEFINED', file, lineAt(content, m.index), 'Token ' + m[1] + ' is not defined in the allowed token registry.');
+    }
   });
+  if (state.strict && variants.size && !state.componentMarkers) add('UI_COMPONENT_EVIDENCE_MISSING', '.', 'root', 'Exported components are available but the UI contains no component identity markers. Provide rendered HTML with reuse evidence or document why no component applies.');
   const errors = findings.filter(f => f.severity === 'error').length, warnings = findings.filter(f => f.severity === 'warning').length;
-  return { mode: 'ui', root, packageRoot, files: uiFiles.size, metrics: { html: state.html, css: state.css, declarations: state.declarations, componentMarkers: state.componentMarkers, packageTokens: state.tokens.size }, errors, warnings, findings, limitations: ['Static checks cannot prove visual similarity, usability or UX quality.'] };
+  return { mode: 'ui', root, packageRoot, files: uiFiles.size, strict: state.strict, metrics: { html: state.html, css: state.css, declarations: state.declarations, componentMarkers: state.componentMarkers, packageTokens: state.tokens.size, usedPackageTokens: [...usedTokens].filter(t => state.tokens.has(t)).sort(), usedOtherTokens: [...usedTokens].filter(t => !state.tokens.has(t)).sort() }, errors, warnings, findings, limitations: ['Static checks cannot prove visual similarity, usability or UX quality. Provide rendered HTML to inspect dynamically generated markup.'] };
+}
+
+// Read exported data only. Keep the answer focused on one task, even in a large library.
+export function lookup(root, query) {
+  const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+  const catalog = read('agent/context.json');
+  const normalize = value => String(value || '').normalize('NFKC').toLowerCase()
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\s\u200c]+/g, ' ').trim();
+  const q = normalize(query);
+  if (!q) throw new Error('Provide a screen, component, token or ID.');
+  function rank(...fields) {
+    const values = fields.map(normalize);
+    return values.includes(q) ? 2 : values.some(v => v.includes(q)) ? 1 : 0;
+  }
+  const candidates = [];
+  function add(kind, item, score) {
+    if (score) candidates.push({ kind, item, score });
+  }
+  for (const r of catalog.references) add('screen', r, rank(r.id, r.name, r.file, r.page, ...r.vars));
+  for (const f of catalog.components) {
+    const familyScore = rank(f.id, f.name);
+    for (const v of f.variants) add('variant', { familyId: f.id, family: f.name, ...v }, Math.max(familyScore, rank(v.id, v.name, v.file)));
+  }
+  if (catalog.detailIndexes.tokenMap) {
+    for (const t of read('metadata/token-map.json').tokens) {
+      add('token', { id: t.id, name: t.name, cssVar: t.cssVar, emitted: t.cssEmitted }, rank(t.id, t.name, t.cssVar));
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score || Number(b.kind === 'token') - Number(a.kind === 'token'));
+  const matches = candidates.slice(0, 8).map(({ kind, item }) => ({ kind, ...item }));
+  const screens = new Set(matches.filter(m => m.kind === 'screen').map(m => m.id));
+  const bindings = [];
+  if (screens.size && catalog.detailIndexes.references) {
+    const variants = new Map();
+    for (const f of catalog.components) for (const v of f.variants) variants.set(v.id, v);
+    for (const r of read('reference/index.json').entries) {
+      if (!screens.has(r.id)) continue;
+      const seen = new Set();
+      for (const c of r.components) {
+        const key = JSON.stringify([c.familyId, c.id, c.variantProperties]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const variant = variants.get(c.id);
+        bindings.push({ screen: r.id, familyId: c.familyId, variantId: c.id, properties: c.variantProperties, file: variant?.file || null, missingVars: variant?.missingVars || [] });
+      }
+    }
+  }
+  return { readiness: catalog.readiness, total: candidates.length, matches, bindings: bindings.slice(0, 32), omittedBindings: Math.max(0, bindings.length - 32) };
 }
 
 function main() {
@@ -370,10 +456,15 @@ function main() {
   const first = args[0];
   let result;
   try {
+    if (first === 'lookup') {
+      if (!args[1] || !args[2]) throw new Error('Usage: node scripts/verify.mjs lookup <package-dir> "<query>"');
+      console.log(JSON.stringify(lookup(args[1], args[2]), null, 2));
+      return;
+    }
     if (first === 'ui') {
       const ui = args[1], pkg = flag('--package');
       if (!ui || ui.startsWith('--') || !pkg) { console.error(usage); process.exit(2); }
-      result = verifyUI(ui, pkg);
+      result = verifyUI(ui, pkg, { strict: args.includes('--strict') });
     } else {
       const target = first === 'package' ? args[1] : first;
       if (!target || target.startsWith('--')) { console.error(usage); process.exit(2); }

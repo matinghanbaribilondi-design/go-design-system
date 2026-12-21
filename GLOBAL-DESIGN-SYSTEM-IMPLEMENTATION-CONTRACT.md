@@ -160,12 +160,14 @@ Responsibilities:
 ```text
 global-design-system/
 ├── manifest.json
+├── AGENTS.md
 ├── SKILL.md
 ├── ai-control.md
 ├── design.md
 ├── content.md
 ├── tokens.css
 ├── components.css
+├── agent/context.json
 │
 ├── components/
 │   ├── index.json
@@ -231,6 +233,8 @@ global-design-system/
 The following are mandatory for a package claiming complete contract compliance:
 
 - `manifest.json`
+- `AGENTS.md`
+- `agent/context.json`
 - `SKILL.md`
 - `ai-control.md`
 - `design.md`
@@ -260,6 +264,8 @@ If a mandatory file cannot be generated, validation must not report complete pac
 |---|---|
 | `manifest.json` | Package metadata, inventory, versions, capabilities, validation summary |
 | `SKILL.md` | AI-agent discovery and usage instructions |
+| `AGENTS.md` | Agent execution, preflight, component reuse and delivery evidence |
+| `agent/context.json` | Compact, mode-aware readiness and retrieval catalog |
 | `ai-control.md` | Constraints governing AI-generated implementations |
 | `design.md` | Human-readable design system documentation |
 | `content.md` | Optional project-specific user context |

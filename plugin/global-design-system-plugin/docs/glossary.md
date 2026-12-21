@@ -32,7 +32,7 @@ limitation is part of the definition.
 | **Self-check** | The weighted score at the end of `validation.md`. It cannot be 100/100 while any error or warning finding remains. |
 | **Shared CSS** | Reference CSS mode that links `../tokens.css` instead of inlining values. Requires the file and every used variable to be defined. |
 | **Source evidence** | HTML extracted from Figma and kept as-is. It is evidence of what the source looked like, not a generated guide, and no empty guide directories are created. |
-| **Standalone CSS** | The default Reference CSS mode: each frame HTML inlines only the token values it uses. |
+| **Standalone CSS** | The self-contained Reference CSS mode: each frame HTML inlines only the token values it uses. |
 | **Superseded** | Replaced by a later decision or row and kept only for history. A superseded row must say which row replaced it. |
 | **tier** | The numeric file level `0..3` used by the generator's mode filter. Tier 0 is always shipped. |
 | **Token map** | `metadata/token-map.json`: canonical token data with stable IDs, alias chains, roles, per-mode status and CSS emission state. |

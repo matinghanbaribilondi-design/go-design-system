@@ -7,13 +7,15 @@
 - Entities: 4 tokens, 1 components, 1 styles
 - Variable coverage: 2 of 2 style properties in components use Figma variables (100%); the rest use derived or nearest tokens, so Spec CSS never needs literals.
 - Dependency policy: auto_include (0 token(s), 0 component(s) included as dependencies)
-- Package: SKILL.md, design.md, tokens.css, tokens.md, components.md, ai-control.md, validation.md, reference/ (one HTML per frame), components/ (HTML)
+- Package: AGENTS.md, SKILL.md, agent/context.json, design.md, tokens.css, tokens.md, components.md, ai-control.md, validation.md, reference/ (one HTML per frame), components/ (HTML)
 
 ### Read order
 
 | File | Purpose | Size |
 |---|---|---|
-| `SKILL.md` | Agent entrypoint: read order, authority, inventory | ≈ 867 tokens |
+| `AGENTS.md` | Agent execution and delivery rules | ≈ 495 tokens |
+| `SKILL.md` | Workflow and targeted retrieval | ≈ 980 tokens |
+| `agent/context.json` | Compact catalog and readiness | read first |
 | `design.md` | Rules, typography, overview | this file |
 | `tokens.css` | ALL values: variables, text classes, shadows (single source of truth) | ≈ 278 tokens |
 | `ai-control.md` | Creative freedom level (read before every task) | ≈ 1189 tokens |

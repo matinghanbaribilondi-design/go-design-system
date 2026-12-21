@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gds:agent-context:1.0.0",
+  "title": "Agent preflight and retrieval catalog",
+  "type": "object",
+  "required": ["schemaVersion", "packageMode", "source", "readiness", "resources", "tokenStats", "unavailableTokens", "collections", "fonts", "components", "references", "detailIndexes"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "packageMode": { "enum": ["minimal", "standard", "full", "agent"] },
+    "source": { "type": "string" },
+    "readiness": {
+      "type": "object",
+      "required": ["status", "validation", "gaps"],
+      "properties": {
+        "status": { "enum": ["ready", "review", "blocked"] },
+        "validation": {
+          "type": "object",
+          "required": ["status", "errorCount", "warningCount", "reportPath"],
+          "properties": {
+            "status": { "enum": ["pass", "warning", "error"] },
+            "errorCount": { "type": "integer", "minimum": 0 },
+            "warningCount": { "type": "integer", "minimum": 0 },
+            "reportPath": { "type": ["string", "null"] }
+          }
+        },
+        "gaps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "resources": { "type": "array", "items": { "type": "string" } },
+    "tokenStats": { "type": "object" },
+    "unavailableTokens": { "type": "array" },
+    "collections": { "type": "array" },
+    "fonts": { "type": "array" },
+    "components": { "type": "array" },
+    "references": { "type": "array" },
+    "detailIndexes": { "type": "object" }
+  }
+}

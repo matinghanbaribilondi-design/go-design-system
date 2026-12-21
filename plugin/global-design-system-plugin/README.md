@@ -49,20 +49,25 @@ node scripts/build.mjs            # engine bundle + code.js
 node scripts/build.mjs --assemble-only   # reuse the prebuilt engine bundle
 npm test                          # unit, Figma mock, golden, package/UI Verify, ZIP and benchmark suites
 node scripts/verify.mjs <package-dir>                      # check a downloaded package
-node scripts/verify.mjs ui <ui-dir> --package <package-dir>  # check generated UI against the package
+node scripts/verify.mjs ui <ui-dir> --package <package-dir> --strict  # check generated UI against the package
 node scripts/benchmark.mjs 500                              # measure code performance with 500 references
 node scripts/benchmark-ai.mjs --results <run-dir>            # evaluate a complete AI benchmark artifact bundle
 node tests/docs-consistency.test.js                          # keep documented counts, paths and rule IDs honest
 npm run golden                    # review the diff before accepting a fixture change
 ```
+
+### Find the right design evidence
+
+After generating a Full or Agent export, unzip it and select a screen in **Start an AI task**. Copy its instructions alongside your feature request. From the extracted package root, run `node scripts/verify.mjs lookup . "Home"` with the desired screen, component, token name or ID. The command returns up to eight matches and 32 distinct bindings, including missing files. Narrow by ID when results are truncated. Treat a draft as diagnostic evidence and resolve the reported gaps before claiming fidelity.
 Edit `src/core.js` (never `code.js`), then rebuild. Per D5, `schemas/` and example fixtures remain development-time
-contracts: they are not copied into the AI package. `scripts/verify.mjs` reads them from the development package, while
-package-time validation checks generated JSON without shipping redundant schemas to the AI context.
+contracts: they are not copied as separate files into the AI package. Full exports ship `scripts/verify.mjs` with embedded schemas so the consumer can verify independently of the development checkout.
 
 ## Output package
-`SKILL.md`, `design.md`, `tokens.css`, `tokens.md`, `components.md`, `validation.md`, `ai-control.md`,
+`AGENTS.md`, `SKILL.md`, `agent/context.json`, `design.md`, `tokens.css`, `tokens.md`, `components.md`, `validation.md`, `ai-control.md`,
 `reference/index.json` plus exactly one HTML file per selected frame, named after the frame,
-`components/` + `components.css` (HTML per main component and every component-set variant from every page, rendered automatically by fig-engine; no component selection or export cap). The default variant keeps the family file name; other variants have their own HTML files. `components/index.json` reports source/exported/failed variant coverage and includes a searchable graph of family/variant relationships, stable token links, nested dependencies, observed instances and a pointer to the canonical Reference Index. Extraction status and missing/external dependencies remain explicit.
+`components/` + `components.css` (HTML for selected pages, their linked local components and variants. Enable **Include components from all pages** to read the entire library). The default variant keeps the family file name; other variants have their own HTML files. `components/index.json` reports source/exported/failed variant coverage and includes a searchable graph of family/variant relationships, stable token links, nested dependencies, observed instances and a pointer to the canonical Reference Index. Extraction status and missing/external dependencies remain explicit.
+
+Start agent work with `AGENTS.md`. The generated `agent/context.json` includes a compact reference and variant catalog, package readiness, unavailable token and font/dependency evidence, and available resource paths. `SKILL.md` routes the agent to the three task guides for component reuse, visual fidelity and page generation. A blocked package is labeled a draft download. Full exports include a standalone verifier with `--strict` token provenance and component evidence checks.
 
 `components/index.json` also contains observed reference patterns. References are grouped by a deterministic normalized HTML-structure fingerprint before counts are calculated. Text, generated classes, inline styles, Figma node IDs and variant values do not affect the fingerprint. Each pattern retains its normalized tree, exact reference/node evidence, component states, viewport or variant exceptions, `Observed` status and explicit limitations; semantic pattern names are not guessed.
 
@@ -70,7 +75,7 @@ package-time validation checks generated JSON without shipping redundant schemas
 
 `components/index.json` is schema `1.1.0`: consumers that previously read `references.entries` must now follow `references.index` to `reference/index.json`. This is an intentional breaking migration; the duplicate nested list is not retained.
 
-Reference CSS has an explicit mode. **Standalone** remains the default and inlines the used token values. **Shared** links `../tokens.css` and expects the canonical package variables and theme selectors. Shared mode falls back to Standalone if `tokens.css` is absent or any used variable is not defined; `reference/index.json.cssMode` records the requested/resolved mode and fallback reason.
+Reference CSS has an explicit mode. New UI selections default to **Shared**. Previously saved choices are preserved. **Standalone** inlines the used token values and paint/effect styles. Unzip the entire folder and open `preview.html` to browse screens and variants. **Shared** links `../tokens.css` and expects the canonical package variables and theme selectors. Shared mode falls back to Standalone if `tokens.css` is absent or any used variable is not defined; `reference/index.json.cssMode` records the requested/resolved mode and fallback reason.
 
 `content.md` is not part of the current default package. Product context remains available in `design.md` Project Context. The legacy optional Content Pack code stays isolated and is not exposed by the default workflow.
 

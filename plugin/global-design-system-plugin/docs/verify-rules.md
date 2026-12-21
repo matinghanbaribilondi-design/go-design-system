@@ -16,6 +16,7 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | Code | Severity | Meaning | Fix |
 |---|---|---|---|
 | `VERIFY_REQUIRED_FILE` | error | A mandatory file is missing. | Regenerate; the package is incomplete. |
+| `VERIFY_PACKAGE_BLOCKED` | error | The exported manifest or agent readiness reports blocking design evidence gaps. | Resolve the affected source, token or component evidence and regenerate. |
 | `VERIFY_JSON_INVALID` | error | A machine file is not valid JSON. | Regenerate the file; never hand-edit generated JSON. |
 | `VERIFY_SCHEMA_INVALID` | error | A machine file violates its Schema. | Compare with the contract in `schemas/` and regenerate. |
 | `VERIFY_SCHEMA_UNREADABLE` | error | The development Schema could not be loaded. | Run from the repository root so `schemas/` resolves. |
@@ -23,6 +24,8 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | `VERIFY_BROKEN_REFERENCE` | error | A local link or `src` target does not exist. | Export the missing file or fix the link. |
 | `VERIFY_BROKEN_ANCHOR` | error | A Markdown/HTML anchor has no matching heading or `id`. | Fix the anchor, not the heading the package already declares. |
 | `VERIFY_REFERENCE_SCRIPT` | error | A standalone reference HTML contains a script. | Reference HTML must be inert evidence; remove the script. |
+| `VERIFY_COMPONENT_STYLESHEET` | error | Component HTML lacks its required stylesheet links. | Link both tokens.css and components.css. |
+| `VERIFY_CSS_TOKEN_UNDEFINED` | error | A variable has no definition available to this file. | Resolve the source binding or preserve the observed paint. |
 | `VERIFY_CSS_BLOCK` | error | A CSS block is unbalanced. | Fix the generated CSS or the token value that produced it. |
 | `VERIFY_TOKEN_COUNT` | error | Manifest token count differs from the token map's `sourceTokens`. | Both must come from one calculation; regenerate. |
 | `VERIFY_TOKEN_STATS` | error | Manifest token statistics differ from the token map. | Same as above. |
@@ -59,6 +62,9 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | `UI_LITERAL_FONT` | error | A literal `font-size`, `font-weight`, `line-height` or `letter-spacing`. | Use a `.text-*` class or a typography token. |
 | `UI_LITERAL_SHADOW` | error | A literal `box-shadow`. | Use a package shadow token. |
 | `UI_TOKEN_UNDEFINED` | error | `var(--x)` is not defined in the package or the UI's own CSS. | Use a token the package ships, or report the gap. |
+| `UI_TOKEN_UNAPPROVED` | error | Strict verification found a custom property outside the canonical stylesheets. | Use an existing package token or report the proposed addition. |
+| `UI_TOKEN_REDEFINED` | error | Strict verification found a redefinition of an exported token outside the unchanged canonical stylesheets. | Include the original stylesheet and use its values. |
+| `UI_COMPONENT_EVIDENCE_MISSING` | error | Exported variants exist but strict verification found no component identity markers in the inspected UI. | Supply rendered HTML with reuse markers or document and review the task-specific exception. |
 | `UI_COMPONENT_UNKNOWN` | error | A `data-component-*` marker names a family the package never exported. | Use an exported family or report the missing component. |
 | `UI_VARIANT_INVALID` | error | A variant ID or an axis value that the package does not export. | Use an exported variant; report the gap instead of inventing one. |
 | `UI_MODE_UNSUPPORTED` | error | A theme selector the package does not define. | Use one of the package modes listed in the finding. |
@@ -71,6 +77,8 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 
 The UI verifier deliberately has no rule for visual similarity, usability or aesthetics. It proves that the generated UI
 stays inside the design system; it never proves the design is good.
+
+Use the `--strict` option for agent delivery. The original package stylesheets may be copied unchanged; declarations in new stylesheets are checked against the package registry. Dynamic DOM requires a rendered HTML snapshot for component evidence.
 
 ## Package lint rules
 

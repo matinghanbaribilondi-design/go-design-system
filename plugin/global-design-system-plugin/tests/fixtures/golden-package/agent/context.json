@@ -1,0 +1,170 @@
+{
+  "schemaVersion": "1.0.0",
+  "packageMode": "standard",
+  "source": "Golden UI",
+  "readiness": {
+    "status": "review",
+    "validation": {
+      "status": "pass",
+      "errorCount": 0,
+      "warningCount": 0,
+      "reportPath": "validation.md"
+    },
+    "gaps": [
+      "1 external font/component dependencies are not bundled."
+    ]
+  },
+  "resources": [
+    "AGENTS.md",
+    "SKILL.md",
+    "agent/context.json",
+    "ai-control.md",
+    "components.css",
+    "components.md",
+    "components/index.json",
+    "design.md",
+    "guides/component-reuse.md",
+    "guides/page-generation.md",
+    "guides/visual-fidelity.md",
+    "reference/index.json",
+    "tokens.css",
+    "tokens.md",
+    "validation.md"
+  ],
+  "tokenStats": {
+    "sourceTokens": 4,
+    "aliasTokens": 1,
+    "modeValues": {
+      "total": 8,
+      "resolved": 8,
+      "unresolved": 0,
+      "circular": 0,
+      "invalid": 0
+    },
+    "cssVariables": 4,
+    "notEmitted": 0,
+    "ambiguousValues": 1
+  },
+  "unavailableTokens": [],
+  "collections": [
+    {
+      "id": "c1",
+      "name": "Theme",
+      "defaultMode": "Light",
+      "modes": [
+        {
+          "name": "Light",
+          "id": "m1",
+          "theme": null,
+          "status": "mapped"
+        },
+        {
+          "name": "Dark",
+          "id": "m2",
+          "theme": "dark",
+          "status": "mapped"
+        }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "kind": "google-font",
+      "name": "Inter",
+      "source": "text-style",
+      "status": "not-bundled"
+    }
+  ],
+  "components": [
+    {
+      "id": "set:1",
+      "name": "Button",
+      "page": "Components",
+      "kind": "component-set",
+      "extraction": "extracted",
+      "dependencies": [],
+      "variants": [
+        {
+          "id": "v:medium",
+          "name": "Size=Medium",
+          "properties": {
+            "Size": "Medium"
+          },
+          "isDefault": true,
+          "status": "exported",
+          "file": "components/button.html",
+          "width": 96,
+          "height": 40,
+          "missingVars": []
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "id": "fr:1",
+      "name": "Home",
+      "page": "Screens",
+      "file": "reference/Home.html",
+      "width": 390,
+      "height": 844,
+      "rtl": false,
+      "cssMode": "standalone",
+      "modes": [
+        "Dark",
+        "Light"
+      ],
+      "familyIds": [
+        "set:1"
+      ],
+      "patternIds": [
+        "pattern.qp1xp1-1t7zo0f-3j"
+      ],
+      "vars": [
+        "--color-primary"
+      ],
+      "missingVars": [],
+      "unresolvedLinks": [],
+      "extraction": {
+        "status": "complete",
+        "evidenceLevel": "figma-ir",
+        "limitations": []
+      }
+    },
+    {
+      "id": "fr:2",
+      "name": "Settings",
+      "page": "Screens",
+      "file": "reference/Settings.html",
+      "width": 1440,
+      "height": 844,
+      "rtl": false,
+      "cssMode": "standalone",
+      "modes": [
+        "Dark",
+        "Light"
+      ],
+      "familyIds": [
+        "set:1"
+      ],
+      "patternIds": [
+        "pattern.qp1xp1-1t7zo0f-3j"
+      ],
+      "vars": [
+        "--color-primary"
+      ],
+      "missingVars": [],
+      "unresolvedLinks": [],
+      "extraction": {
+        "status": "complete",
+        "evidenceLevel": "figma-ir",
+        "limitations": []
+      }
+    }
+  ],
+  "detailIndexes": {
+    "components": "components/index.json",
+    "references": "reference/index.json",
+    "tokenMap": null
+  }
+}
