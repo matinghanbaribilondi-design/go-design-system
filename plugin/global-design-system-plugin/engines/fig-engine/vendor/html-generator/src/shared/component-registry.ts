@@ -77,6 +77,17 @@ export interface DedupReport {
   standalone: number;
 }
 
+/** Page dependencies in encounter order, accumulated while each frame is alive. */
+export function collectComponentDependencies(node: IRNode, components: Set<string>, families: Set<string>): void {
+  if (node.componentRef?.id) components.add(node.componentRef.id);
+  if (node.componentRef?.familyId) families.add(node.componentRef.familyId);
+  for (const child of node.children) collectComponentDependencies(child, components, families);
+}
+
+export function serializeComponent({ tree, ...metadata }: ComponentDefinition, render: (root: IRNode) => string) {
+  return { ...metadata, html: render(tree) };
+}
+
 /** Structural equality of two style bags: same keys, same values. */
 function sameShape(a: object | undefined, b: object | undefined): boolean {
   if (!a || !b) return !a && !b;

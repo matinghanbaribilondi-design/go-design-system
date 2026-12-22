@@ -44,6 +44,10 @@ function assemble() {
   // keywords so the plugin's sandbox does not interpret them as module syntax.
   const verifier = JSON.stringify(portableVerifier()).replace(/\bimport\b/g, '\\u0069mport').replace(/\bexport\b/g, '\\u0065xport');
   out += '// ===== Portable agent verifier =====\nconst GDS_AGENT_VERIFIER = ' + verifier + ';\n';
+  out += fs.readFileSync(path.join(root, 'src', 'font-assets.js'), 'utf8') + '\n';
+  out += fs.readFileSync(path.join(root, 'src', 'design-evidence.js'), 'utf8') + '\n';
+  const review = fs.readFileSync(path.join(root,'src','visual-review.js'),'utf8').split("if (typeof module")[0];
+  out += 'const GDS_REVIEW_SCRIPT = ' + JSON.stringify(review) + ';\n';
   out += '// ===== Core =====\n' + core;
   fs.writeFileSync(path.join(root, 'code.js'), out);
   console.log('code.js assembled:', out.length, 'bytes', args.has('--no-engine') ? '(no engine)' : '(with engine)');

@@ -30,6 +30,7 @@ export interface LayoutStyles {
   flexDirection?: 'row' | 'column';
   justifyContent?: string;
   alignItems?: string;
+  alignContent?: string;
   flexWrap?: 'wrap' | 'nowrap';
   gap?: string;
   rowGap?: string;

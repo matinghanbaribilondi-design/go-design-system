@@ -59,6 +59,7 @@ export class TokenResolver {
   private readonly textStyleTokens: Map<string, TextStyleTokenSet>;
   private readonly effectStyleTokens: Map<string, EffectStyleTokenSet>;
   private readonly modeClasses: Map<string, string>;
+  private readonly aliasDependents?: VariablesExportResult['aliasDependents'];
   private readonly baseFontSize: number;
   private readonly node?: SceneNode;
   private readonly parent?: SceneNode | null;
@@ -74,6 +75,7 @@ export class TokenResolver {
       this.tokensMap = registry?.tokensMap ?? new Map<string, ExportedToken>();
       this.textStyleTokens = registry?.textStyles ?? new Map();
       this.effectStyleTokens = registry?.effectStyles ?? new Map();
+      this.aliasDependents = registry?.aliasDependents;
       this.modeClasses = registry?.modeClasses ?? new Map();
       if (registry && 'resolveColor' in registry && typeof registry.resolveColor === 'function') {
         this.resolveColorFn = registry.resolveColor;
@@ -218,7 +220,7 @@ export class TokenResolver {
     if (this.resolveColorFn) {
       // The registry's fallback matches by value and synthesizes a document
       // token for colours neither a style nor a variable claims.
-      return this.resolveColorFn(color, opacity, boundVarId, styleId);
+      return this.resolveColorFn(color, opacity, boundVarId, styleId, token => this.rawValueFor(token));
     }
     // Direct value match by normalized key
     const key = normalizeColorKey(color, opacity);
@@ -231,7 +233,7 @@ export class TokenResolver {
 
   /**
    * Mode classes this node must carry for its variable-bound values to
-   * resolve. Only the node where a non-default mode begins gets the class;
+   * resolve. Only the node where a mode begins or changes gets the class;
    * descendants inherit the custom-property values through the cascade.
    */
   themeClassesFor(node: SceneNode | undefined = this.node): string[] {
@@ -239,10 +241,20 @@ export class TokenResolver {
     const resolved = readResolvedModes(node);
     if (!resolved) return [];
     const parentResolved = this.parent ? readResolvedModes(this.parent) : null;
+    const changed = new Map(Object.entries(resolved).filter(
+      ([collection, mode]) => parentResolved?.[collection] !== mode
+    ));
+    // Custom properties substitute var() where they are declared. Re-declare
+    // dependent collections' aliases here, in their own active mode. Map
+    // iteration visits newly added dependents and terminates on cycles.
+    for (const target of changed.keys()) {
+      for (const [owner, defaultMode] of this.aliasDependents?.get(target) ?? []) {
+        if (!changed.has(owner)) changed.set(owner, resolved[owner] ?? defaultMode);
+      }
+    }
     const classes: string[] = [];
-    for (const [collectionId, modeId] of Object.entries(resolved)) {
-      if (parentResolved && parentResolved[collectionId] === modeId) continue;
-      const className = this.modeClasses.get(`${collectionId}:${modeId}`);
+    for (const [owner, mode] of changed) {
+      const className = this.modeClasses.get(`${owner}:${mode}`);
       if (className) classes.push(className);
     }
     return classes;

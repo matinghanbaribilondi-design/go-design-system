@@ -204,6 +204,8 @@ Shared فقط پس از بررسی Core فعال می‌شود؛ در غیر ا�
 
 ## 7. Step 2 — Review & build
 
+در نسخهٔ ۲.۲ گزینهٔ Reference frames only محدودهٔ کشف کامپوننت‌ها را به رفرنس‌ها و وابستگی‌های آن‌ها محدود می‌کند. انتخاب سبک‌ها و مجموعه‌های توکن مستقل است. با انتخاب این محدوده باید دست‌کم یک رفرنس برگزیده شود. حالت Require complete renders پیش‌فرض است و در صورت فریم حذف‌شده، HTML خالی یا ناقص یا رندر جایگزین تحویل را متوقف می‌کند. خروجی ضعیف‌تر در حالت غیرفعال با گزارش همراه می‌شود. گزینهٔ 1× وضوح تصاویر را کنترل می‌کند و Match unique colors تطبیق بر اساس مقدار را برای رنگ‌های یکتا فعال می‌کند.
+
 مرور تنظیمات پیش از ساخت شامل صفحه‌ها، محدودهٔ کامپوننت‌ها، سطح خلاقیت و روش CSS است. ساخت با Build package شروع می‌شود. زمان سپری‌شده و ۲۴ پیام اخیر قابل مشاهده‌اند.
 
 ### 7.1 Layout
@@ -216,10 +218,10 @@ Shared فقط پس از بررسی Core فعال می‌شود؛ در غیر ا�
 
 ### 7.2 Taskها
 
-1. Reading selected pages and assets
-2. Mapping variables and token aliases
-3. Collecting components, variants and states
-4. Rendering references and component HTML
+1. Mapping variables and token aliases
+2. Reading local styles
+3. Scanning pages, components and dependencies
+4. Detecting icons and rendering HTML
 5. Packaging files for AI agents
 
 ### 7.3 Progress دقیق
@@ -268,6 +270,9 @@ UI آن Label را نمایش می‌دهد تا یک درصد ثابت شبیه
 - Reference
 
 ### 8.3 ZIP
+
+در نسخهٔ ۲.۲ متن‌های حداقل ۱۰۲۴ بایتی در صورت پشتیبانی مرورگر و کاهش حجم با Deflate ذخیره می‌شوند. بقیهٔ فایل‌ها با Store وارد ZIP می‌شوند.
+
 
 - ZIP در Browser UI ساخته می‌شود.
 - پیاده‌سازی داخلی ZIP با CRC32 است.

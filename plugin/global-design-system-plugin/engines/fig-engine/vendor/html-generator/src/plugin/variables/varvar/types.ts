@@ -264,3 +264,16 @@ export interface PluginMessage {
   /** Target of an {@link MessageTypes.OPEN_EXTERNAL} request. */
   url?: string;
 }
+
+/** Read-only subset used to render one snapshot of variable collections. */
+export type VariableSnapshot = Pick<Variable,
+  'id' | 'name' | 'resolvedType' | 'valuesByMode' | 'scopes' | 'variableCollectionId'
+> & Partial<Pick<Variable, 'description' | 'codeSyntax'>>;
+
+export type CollectionSnapshot = Pick<VariableCollection, 'id' | 'name' | 'modes' | 'variableIds'>
+  & Partial<Pick<VariableCollection, 'isExtension' | 'defaultModeId'>>;
+
+export interface VariableStylesheetSource {
+  getLocalVariableCollectionsAsync(): Promise<CollectionSnapshot[]>;
+  getVariableByIdAsync(id: string): Promise<VariableSnapshot | null>;
+}

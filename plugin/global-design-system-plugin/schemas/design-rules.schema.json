@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gds:design-rules:1.0.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "rules"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "category",
+          "requirementLevel",
+          "status",
+          "provenance",
+          "applicability",
+          "token",
+          "evidenceIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "requirementLevel": {
+            "const": "may"
+          },
+          "status": {
+            "const": "proposed"
+          },
+          "provenance": {
+            "const": "inferred"
+          },
+          "applicability": {
+            "type": "object",
+            "required": [
+              "role",
+              "property"
+            ],
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              }
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

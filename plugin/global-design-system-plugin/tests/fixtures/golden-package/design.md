@@ -13,15 +13,15 @@
 
 | File | Purpose | Size |
 |---|---|---|
-| `AGENTS.md` | Agent execution and delivery rules | ≈ 495 tokens |
-| `SKILL.md` | Workflow and targeted retrieval | ≈ 980 tokens |
+| `AGENTS.md` | Agent execution and delivery rules | ≈ 640 tokens |
+| `SKILL.md` | Workflow and targeted retrieval | ≈ 1756 tokens |
 | `agent/context.json` | Compact catalog and readiness | read first |
 | `design.md` | Rules, typography, overview | this file |
 | `tokens.css` | ALL values: variables, text classes, shadows (single source of truth) | ≈ 278 tokens |
 | `ai-control.md` | Creative freedom level (read before every task) | ≈ 1189 tokens |
 | `components.md` | Component list, sizes and Spec CSS; open only the component you need | ≈ 160 tokens |
 | `components/index.json` | Component graph, observed patterns and a pointer to the reference index | ≈ 2112 tokens |
-| `reference/index.json` | Canonical reference source-evidence index and CSS mode | ≈ 893 tokens |
+| `reference/index.json` | Canonical reference source-evidence index and CSS mode | ≈ 1315 tokens |
 | `tokens.md` | Explains tokens: names, usage, gaps | ≈ 297 tokens |
 | `validation.md` | Design-system health and what to fix | ≈ 183 tokens |
 

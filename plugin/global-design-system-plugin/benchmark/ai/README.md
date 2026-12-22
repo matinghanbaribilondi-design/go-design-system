@@ -55,6 +55,12 @@ Exit code `0` means all automated artifacts and human reviews are present. Exit 
 
 A model-assisted visual review is recorded separately and is not equivalent to human approval. No improvement is claimed until all conditions have artifacts, deterministic metrics and the required human visual reviews.
 
+## Evidence requirements
+
+Use a human-review.json object with a reviews array. Each condition and task pair needs a unique row with condition, taskId, reviewer, timestamp, notes and ruleCompliance (0–5). For the five visual tasks also include visualSimilarity (0–5) and a reference identifier. The report task still needs a review of rule compliance. An empty object cannot complete the run. A complete result indicates coverage only. It does not certify any improvement or the identity of the reviewer.
+
+Keep both package folders separate. Provide no package documents to the baseline. Its filesRead and retrievedEvidence must be empty lists. Do not copy the model's usage metadata or prose into the measured HTML/CSS. Missing HTML, answers, usage records or invalid context counts block the run.
+
 ## Current status
 
 **Blocked.** No generated artifacts exist yet for the three conditions and six tasks, and no sanitized visual references have been supplied. The evaluator and fixtures are ready; no benchmark improvement result is reported.

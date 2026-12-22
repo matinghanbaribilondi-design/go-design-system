@@ -1,8 +1,10 @@
 # Global Design System — Project Context
 
 نسخهٔ سند: 1.0  
-وضعیت محصول: `0.10.0`  
-آخرین به‌روزرسانی: 2026-10-28
+وضعیت محصول: `2.3.0-rc.2`
+آخرین به‌روزرسانی: 2026-12-22
+
+[تغییرات نسخهٔ ۲٫۳ و حدود اعتبار آزمون‌ها](v2.3-validation.md)
 
 این سند نقطهٔ ورود کامل به پروژه است: محصول چه می‌کند، چرا این‌گونه ساخته شده، داده‌ها چگونه حرکت می‌کنند، هر ماژول چه مسئولیتی دارد، خروجی دقیقاً چیست، چه چیزهایی تست شده‌اند و چه محدودیت‌هایی هنوز باز هستند.
 
@@ -327,8 +329,8 @@ Modeهای تولید:
 |---|---:|---|
 | `minimal` | 8 | حداقل Context و راهنمای Agent |
 | `standard` | 18 | پکیج متعارف و راهنماهای تخصصی |
-| `full` | 24 | Metadata، Manifest و Verify مستقل |
-| `agent` | 25 | Rule IDهای ماشینی |
+| `full` | 27 | Metadata، Manifest و Verify مستقل |
+| `agent` | 28 | Rule IDهای ماشینی |
 
 UI همیشه `full` می‌خواهد. تعداد واقعی با Component و Reference بیشتر می‌شود.
 
@@ -385,7 +387,7 @@ Fingerprint از `fnv1a32-dual+length` استفاده می‌کند.
 - `documentAccess` برابر `dynamic-page` است و صفحه‌ها با `loadAsync` خوانده می‌شوند.
 - Source پلاگین داخل Sandbox فیگما اجرا می‌شود.
 - `code.js` نباید Dynamic Import، `import.meta` یا Module Export داشته باشد؛ تست Runtime این را تضمین می‌کند.
-- Referenceهای تولیدی می‌توانند از Google Fonts به‌صورت وابستگی خارجی استفاده کنند؛ فونت داخل پکیج بسته‌بندی نمی‌شود.
+- Referenceهای تولیدی می‌توانند از Google Fonts به‌صورت وابستگی خارجی استفاده کنند؛ در نسخهٔ آزمایشی ۲٫۳ امکان افزودن دستی WOFF2 با تأیید کاربر وجود دارد.
 - هیچ Secret، Credential یا URL شخصی نباید داخل مستندات یا پکیج قرار بگیرد.
 
 ---
@@ -400,7 +402,7 @@ Fingerprint از `fnv1a32-dual+length` استفاده می‌کند.
 | D4 `reference/` + Index Canonical | تأیید و پیاده‌سازی شد |
 | D5 Schema فقط در پکیج توسعه | تأیید و پیاده‌سازی شد |
 | D6 `content.md` خارج از Default | تأیید و پیاده‌سازی شد |
-| D7 قرارداد فونت و مجوز Asset | پیشنهادی / Blocked |
+| D7 قرارداد فونت و مجوز Asset | فهرست و کنترل‌های فنی پیاده‌سازی شده‌اند. تأیید حقوقی مستقل انجام نشده است. |
 
 جزئیات و اثر مهاجرت در [`v2-architecture-decisions.md`](v2-architecture-decisions.md).
 
@@ -410,7 +412,7 @@ Fingerprint از `fnv1a32-dual+length` استفاده می‌کند.
 
 1. **Real Figma Fixture:** فایل ناشناس‌شده و مجاز برای Acceptance واقعی وجود ندارد.
 2. **AI Effectiveness Results:** Contract و Evaluator آماده‌اند، اما Artifact سه حالت و Human Review ندارند.
-3. **D7:** مجوز فونت/Asset باید تأیید شود و Workflow فایل مجاز وجود ندارد.
+3. **D7:** قرارداد عمومی مجوز فونت و دارایی پیشنهادی است. در ۲٫۳ فقط تأیید کاربر برای فایل WOFF2 انتخابی ثبت می‌شود.
 4. **Component JSON مستقل:** Graph موجود است، اما مسیر فایل مستقل هر Component تأیید نشده.
 5. **Validation Path نهایی:** گزارش در ریشه تولید می‌شود، انتقال به Metadata تأیید نشده.
 6. **Legacy Cleanup:** `reference-engine` و Renderer داخلی Fallback هنوز به‌عنوان مسیرهای پشتیبان نگه داشته شده‌اند.
@@ -438,7 +440,7 @@ npm test
 - Golden 18 فایل
 - Package Verify + Schema
 - UI Verify
-- ZIP Round-trip 25 فایل
+- ZIP Round-trip 29 فایل
 - AI Benchmark Evaluator Contract
 - Docs Consistency
 

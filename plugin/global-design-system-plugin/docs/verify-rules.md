@@ -15,6 +15,8 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 
 | Code | Severity | Meaning | Fix |
 |---|---|---|---|
+| `VERIFY_ASSET_CATALOG` | error | Asset identity, declaration or fingerprint conflicts with the exported files. | Restore the original files and confirm rights for each supplied font. |
+| `VERIFY_BINARY_CHANGED` | error | The bytes of a font, screenshot or other binary asset differ from the export. | Restore the original file or export again. |
 | `VERIFY_REQUIRED_FILE` | error | A mandatory file is missing. | Regenerate; the package is incomplete. |
 | `VERIFY_PACKAGE_BLOCKED` | error | The exported manifest or agent readiness reports blocking design evidence gaps. | Resolve the affected source, token or component evidence and regenerate. |
 | `VERIFY_JSON_INVALID` | error | A machine file is not valid JSON. | Regenerate the file; never hand-edit generated JSON. |
@@ -26,6 +28,8 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | `VERIFY_REFERENCE_SCRIPT` | error | A standalone reference HTML contains a script. | Reference HTML must be inert evidence; remove the script. |
 | `VERIFY_COMPONENT_STYLESHEET` | error | Component HTML lacks its required stylesheet links. | Link both tokens.css and components.css. |
 | `VERIFY_CSS_TOKEN_UNDEFINED` | error | A variable has no definition available to this file. | Resolve the source binding or preserve the observed paint. |
+| `VERIFY_RULE_TRACE` | error | Missing or inconsistent rule, proposal or evidence. | Re-export the rules and source index together. |
+| `VERIFY_DESIGN_EVIDENCE` | error | Invalid region trace, action, intent, viewport comparison, baseline, scope, token or proposal status. | Regenerate evidence from the source frames. |
 | `VERIFY_CSS_BLOCK` | error | A CSS block is unbalanced. | Fix the generated CSS or the token value that produced it. |
 | `VERIFY_TOKEN_COUNT` | error | Manifest token count differs from the token map's `sourceTokens`. | Both must come from one calculation; regenerate. |
 | `VERIFY_TOKEN_STATS` | error | Manifest token statistics differ from the token map. | Same as above. |
@@ -48,7 +52,7 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | `VERIFY_VALIDATION_COUNTS` | error | Manifest validation counts differ from the report. | Regenerate; counts are copied from the report. |
 | `VERIFY_SOURCE_ID` | error | `source.fileKey` and `source.fileKeyStatus` disagree. | The key is either recorded or explicitly unavailable, never invented. |
 | `VERIFY_GENERATOR_VERSION` | error | Manifest and metadata generator versions differ. | Regenerate the whole package in one run. |
-| `VERIFY_MANIFEST_ASSET` | error | A bundled asset declared in the manifest is missing. | Export the asset or remove the declaration. |
+| `VERIFY_MANIFEST_ASSET` | error | A bundled asset is missing or its font declaration is inconsistent with tokens.css. | Export the asset or remove the declaration. |
 | `VERIFY_OUTPUT_MISSING` | error | A fingerprinted output is missing. | Regenerate; the manifest fingerprints what it ships. |
 | `VERIFY_OUTPUT_FINGERPRINT` | error | Output content does not match its recorded fingerprint. | A file was edited after generation; regenerate instead. |
 | `VERIFY_UNEXPECTED_FILE` | warning | A file is not declared in `manifest.outputs`. | Declare it or remove it; it will not survive regeneration. |
@@ -61,6 +65,8 @@ Every finding carries `code`, `severity`, `file`, `location` and a `message` tha
 | `UI_LITERAL_SPACING` | error | A literal length in `padding`, `margin`, `gap`, `width`, `height` or similar. | Use a spacing, radius or border token. |
 | `UI_LITERAL_FONT` | error | A literal `font-size`, `font-weight`, `line-height` or `letter-spacing`. | Use a `.text-*` class or a typography token. |
 | `UI_LITERAL_SHADOW` | error | A literal `box-shadow`. | Use a package shadow token. |
+| `UI_STYLESHEET_MISSING` | error | Strict mode cannot find a local stylesheet linked or imported by this UI. | Copy the file into the UI tree and fix its relative path. |
+| `UI_STYLESHEET_UNLINKED` | error | Token or component usage lacks a reachable, unchanged canonical stylesheet. | Link tokens.css and, for component markup, components.css in each rendered page. |
 | `UI_TOKEN_UNDEFINED` | error | `var(--x)` is not defined in the package or the UI's own CSS. | Use a token the package ships, or report the gap. |
 | `UI_TOKEN_UNAPPROVED` | error | Strict verification found a custom property outside the canonical stylesheets. | Use an existing package token or report the proposed addition. |
 | `UI_TOKEN_REDEFINED` | error | Strict verification found a redefinition of an exported token outside the unchanged canonical stylesheets. | Include the original stylesheet and use its values. |

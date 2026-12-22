@@ -30,6 +30,22 @@
       }
     },
     "stats": { "type": "object", "required": ["references", "pages", "withComponents", "withLinks", "resolvedLinks", "unresolvedLinks"] },
+    "designDecisions": {
+      "type": "array", "items": {
+        "type": "object", "required": ["scope", "status", "choices"],
+        "properties": {
+          "status": { "enum": ["proposed", "conflict"] },
+          "scope": { "type": "object", "required": ["page", "width", "rtl", "role", "variantId", "property"] },
+          "choices": { "type": "array", "items": {
+            "type": "object", "required": ["token", "evidence"],
+            "properties": {
+              "token": { "type": "string", "pattern": "^--[a-zA-Z0-9_-]+$" },
+              "evidence": { "type": "array", "items": { "type": "object", "required": ["screenId", "nodeId"] } }
+            }
+          } }
+        }
+      }
+    },
     "entries": {
       "type": "array",
       "items": {
@@ -42,6 +58,37 @@
           "tagStatus": { "type": "string", "enum": ["not-provided-by-source"] },
           "modes": { "type": "array", "items": { "type": "string" } },
           "structureSummary": { "type": "object", "required": ["rootTags", "componentInstances", "patternIds"] },
+          "intent": { "type":"object", "required":["source","text"], "properties": {
+            "source":{"const":"designer"}, "text":{"type":"string","minLength":1}
+          }},
+          "baseline":{"type":"string","pattern":"^visual/frame-[0-9]+[.]png$"},
+          "fonts":{"type":"array","items":{"type":"object","required":["family","weights","source"]}},
+          "viewportComparison":{"type":"object","required":["source","from","to","changes"],"properties":{
+            "source":{"const":"designer-pair"},
+            "from":{"type":"object","required":["screenId","width","height","rtl"]},
+            "to":{"type":"object","required":["screenId","width","height","rtl"]},
+            "changes":{"type":"array","items":{"type":"object","required":["role","fromNode","toNode","fields"]}}
+          }},
+          "behavior":{"type":"object","required":["omitted","unreadable","interactions"],"properties":{
+            "omitted":{"type":"integer","minimum":0}, "unreadable":{"type":"integer","minimum":0},
+            "interactions":{"type":"array","items":{"type":"object","required":["nodeId","action","targetFile"]}}
+          }},
+          "designEvidence": {
+            "type": "object", "required": ["status", "regions", "omitted"],
+            "properties": {
+              "status": { "enum": ["observed", "partial", "unavailable"] },
+              "omitted": { "type": "integer", "minimum": 0 },
+              "regions": { "type": "array", "items": {
+                "type": "object", "required": ["nodeId", "parentId", "siblingIndex", "role", "roleSource", "style"],
+                "properties": {
+                  "nodeId": { "type": "string" }, "parentId": { "type": ["string","null"] },
+                  "siblingIndex": { "type": "integer", "minimum": 0 },
+                  "role": { "type": "string" }, "style": { "type": "object" },
+                  "roleSource": { "enum": ["root","html-tag","structure","name-inference"] }
+                }
+              } }
+            }
+          },
           "extraction": { "type": "object", "required": ["status", "evidenceLevel", "limitations"], "properties": { "status": { "type": "string", "enum": ["complete", "partial"] }, "evidenceLevel": { "type": "string", "enum": ["figma-ir", "reference-html", "unknown"] } } },
           "links": {
             "type": "array",

@@ -1,3 +1,4 @@
+import { readStylesheetSnapshot, type StylesheetSnapshot } from './stylesheet-snapshot';
 import { rgbToCssColor } from "./color";
 import {
   toCssVar,
@@ -14,7 +15,7 @@ import { shouldUnitizeNumericValue } from "./scopeToDTCG";
 import { formatFloat32 } from "./numberFormat";
 import { DEFAULT_UNIT_OPTIONS, formatNumericValue, toUnitOptions } from "./units";
 import type { UnitOptions } from "./units";
-import type { ExportUnit } from "./types";
+import type { CollectionSnapshot, ExportUnit, VariableSnapshot, VariableStylesheetSource } from "./types";
 
 /**
  * Resolves the `--`-prefixed CSS custom property name a variable is emitted as.
@@ -25,7 +26,7 @@ import type { ExportUnit } from "./types";
  * @param groupSeparator - What Figma's `/` group delimiter becomes in the name
  * @param nameOptions - Per-run code-syntax option and rejection registry
  */
-function resolveCssVarName(figVar: Variable, groupSeparator: string, nameOptions: NameOptions): string {
+function resolveCssVarName(figVar: VariableSnapshot, groupSeparator: string, nameOptions: NameOptions): string {
   if (nameOptions.useCodeSyntaxName) {
     const override = figVar.codeSyntax?.WEB;
     const fromCodeSyntax = toCodeSyntaxCssVar(override);
@@ -36,7 +37,7 @@ function resolveCssVarName(figVar: Variable, groupSeparator: string, nameOptions
       recordRejectedCodeSyntax(nameOptions.rejectedCodeSyntax, figVar.name, override);
     }
   }
-  return toCssVar(figVar.name, true, groupSeparator);
+  return toCssVar(nameOptions.variableNames?.get(figVar.id) ?? figVar.name, true, groupSeparator);
 }
 
 const validTypes = new Set(["COLOR", "FLOAT", "BOOLEAN", "STRING"]);
@@ -77,8 +78,8 @@ function formatCssValue(
  * @param groupSeparator - What Figma's `/` group delimiter becomes in the name
  * @param nameOptions - Per-run code-syntax option and rejection registry
  */
-async function resolveCssAliasValue(alias: VariableAlias, groupSeparator: string, nameOptions: NameOptions): Promise<string> {
-  const linkedVar = await figma.variables.getVariableByIdAsync(alias.id);
+function resolveCssAliasValue(alias: VariableAlias, groupSeparator: string, nameOptions: NameOptions, source: StylesheetSnapshot): string {
+  const linkedVar = source.variables.get(alias.id) ?? null;
   if (!linkedVar) {
     return "initial";
   }
@@ -95,32 +96,36 @@ async function resolveCssAliasValue(alias: VariableAlias, groupSeparator: string
  * @param appendPxToUnscoped - Also unitize numbers whose scoping is undecided
  * @returns Object containing root variables and theme-specific CSS blocks
  */
-async function processCollection({
+function processCollection({
     name,
     modes,
     variableIds,
     defaultModeId,
-  }: VariableCollection, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean): Promise<{ root: string[], theme: string[] }> {
+  }: CollectionSnapshot, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean, source: StylesheetSnapshot): { root: string[], theme: string[] } {
   const collection: string[] = [];
   let rootVars: string[] = [];
 
   for(const mode of modes) {
-    let cssVars: string[] = [];
+    const cssVars: string[] = [];
+    const aliasVars: string[] = [];
 
     for (const variableId of variableIds) {
-      const figVar = await figma.variables.getVariableByIdAsync(variableId);
+      const figVar = source.variables.get(variableId) ?? null;
       if (figVar !== null) {
-        const { name: varName, resolvedType, valuesByMode, scopes, description }: Variable = figVar;
+        const { name: varName, resolvedType, valuesByMode, scopes, description } = figVar;
         const value = valuesByMode[mode.modeId];
 
         if (value !== undefined && validTypes.has(resolvedType)) {
           const cssVarName = resolveCssVarName(figVar, groupSeparator, nameOptions);
-          const cssValue = typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS'
-            ? await resolveCssAliasValue(value, groupSeparator, nameOptions)
+          const isAlias = typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS';
+          const cssValue = isAlias
+            ? resolveCssAliasValue(value, groupSeparator, nameOptions, source)
             : formatCssValue(value, resolvedType, scopes, unitOptions, appendPxToUnscoped);
 
           recordEmittedVarName(nameRegistry, cssVarName, varName);
-          cssVars.push(`  ${cssVarName}: ${cssValue};${description ? `\t/* ${description} */` : ''}`);
+          const declaration = `  ${cssVarName}: ${cssValue};${description ? `\t/* ${description} */` : ''}`;
+          cssVars.push(declaration);
+          if (isAlias) aliasVars.push(declaration);
         }
       }
     }
@@ -133,15 +138,13 @@ async function processCollection({
     // mode (should not happen) falls back to its first mode, mirroring the
     // collector's own rule.
     const isRoot = mode.modeId === (defaultModeId ?? modes[0]?.modeId);
-    let selector;
-    if(isRoot) {
-      rootVars.push(... cssVars);
+    if (isRoot) rootVars.push(...cssVars);
+    // A nested frame can explicitly return to this collection's default.
+    if (!isRoot || modes.length > 1 || aliasVars.length) {
+      const selector = `.${toCssVar(name)}--${toCssVar(mode.name)}`;
+      const scopedVars = modes.length === 1 ? aliasVars : cssVars;
+      collection.push(`${selector} {\n${scopedVars.join('\n')}\n}`);
     }
-    else {
-      selector = `.${toCssVar(name)}--${toCssVar(mode.name)}`;
-      collection.push(`${selector} {\n${cssVars.join('\n')}\n}`);
-    }
-    cssVars= [];
   }
   return { root: rootVars, theme: collection };
 }
@@ -159,18 +162,19 @@ async function processCollection({
  * @param unitOptions - The unit (and root font size) numeric dimensions are emitted with
  * @param appendPxToUnscoped - Also unitize numbers whose scoping is undecided
  */
-async function processExtendedCollection(extCollection: ExtendedVariableCollection, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean): Promise<{ root: string[], theme: string[] }> {
+function processExtendedCollection(extCollection: ExtendedVariableCollection, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean, source: StylesheetSnapshot): { root: string[], theme: string[] } {
   const { name, modes, variableIds, variableOverrides, defaultModeId } = extCollection;
   const collection: string[] = [];
   let rootVars: string[] = [];
 
   for (const mode of modes) {
-    let cssVars: string[] = [];
+    const cssVars: string[] = [];
+    const aliasVars: string[] = [];
 
     for (const variableId of variableIds) {
-      const figVar = await figma.variables.getVariableByIdAsync(variableId);
+      const figVar = source.variables.get(variableId) ?? null;
       if (figVar !== null) {
-        const { name: varName, resolvedType, scopes, description }: Variable = figVar;
+        const { name: varName, resolvedType, scopes, description } = figVar;
 
         if (validTypes.has(resolvedType)) {
           const overridesForVar = variableOverrides[variableId];
@@ -183,12 +187,15 @@ async function processExtendedCollection(extCollection: ExtendedVariableCollecti
           }
 
           const cssVarName = resolveCssVarName(figVar, groupSeparator, nameOptions);
-          const cssValue = typeof overrideValue === 'object' && 'type' in overrideValue && overrideValue.type === 'VARIABLE_ALIAS'
-            ? await resolveCssAliasValue(overrideValue, groupSeparator, nameOptions)
+          const isAlias = typeof overrideValue === 'object' && 'type' in overrideValue && overrideValue.type === 'VARIABLE_ALIAS';
+          const cssValue = isAlias
+            ? resolveCssAliasValue(overrideValue, groupSeparator, nameOptions, source)
             : formatCssValue(overrideValue, resolvedType, scopes, unitOptions, appendPxToUnscoped);
 
           recordEmittedVarName(nameRegistry, cssVarName, varName);
-          cssVars.push(`  ${cssVarName}: ${cssValue};${description ? `\t/* ${description} */` : ''}`);
+          const declaration = `  ${cssVarName}: ${cssValue};${description ? `\t/* ${description} */` : ''}`;
+          cssVars.push(declaration);
+          if (isAlias) aliasVars.push(declaration);
         }
       }
     }
@@ -196,13 +203,12 @@ async function processExtendedCollection(extCollection: ExtendedVariableCollecti
     // one nodes resolve to, so that is the one that must reach :root. No
     // reported default falls back to the first mode.
     const isRoot = mode.modeId === (defaultModeId ?? modes[0]?.modeId);
-    if (isRoot) {
-      rootVars.push(...cssVars);
-    } else {
+    if (isRoot) rootVars.push(...cssVars);
+    if (!isRoot || modes.length > 1 || aliasVars.length) {
       const selector = `.${toCssVar(name)}--${toCssVar(mode.name)}`;
-      collection.push(`${selector} {\n${cssVars.join('\n')}\n}`);
+      const scopedVars = modes.length === 1 ? aliasVars : cssVars;
+      collection.push(`${selector} {\n${scopedVars.join('\n')}\n}`);
     }
-    cssVars = [];
   }
   return { root: rootVars, theme: collection };
 }
@@ -219,15 +225,20 @@ async function processExtendedCollection(extCollection: ExtendedVariableCollecti
  *        variables says they are lengths.
  * @returns CSS string with custom properties and theme selectors
  */
-export const exportToCSS = async (useSingleDashSeparator: boolean = false, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false): Promise<string> => {
-  const collections = await figma.variables.getLocalVariableCollectionsAsync();
+export const exportToCSS = async (useSingleDashSeparator: boolean = false, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false, variableNames?: ReadonlyMap<string, string>, source: VariableStylesheetSource = figma.variables): Promise<string> => {
+  const snapshot = await readStylesheetSnapshot(source);
+  return renderCSS(snapshot, useSingleDashSeparator, useCodeSyntaxName, exportUnit, rootFontSize, appendPxToUnscoped, variableNames);
+};
+
+export const renderCSS = (source: StylesheetSnapshot, useSingleDashSeparator: boolean = false, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false, variableNames?: ReadonlyMap<string, string>): string => {
+  const { collections } = source;
   const groupSeparator = useSingleDashSeparator ? SINGLE_GROUP_SEPARATOR : DEFAULT_GROUP_SEPARATOR;
   const unitOptions = toUnitOptions(exportUnit, rootFontSize);
   try {
     const rootVars = new Set<string>();  // Use Set to avoid duplicates
     const nonRootBlocks: string[] = [];
     const nameRegistry = new Map<string, Set<string>>();
-    const nameOptions: NameOptions = { useCodeSyntaxName, rejectedCodeSyntax: new Map<string, string>() };
+    const nameOptions: NameOptions = { useCodeSyntaxName, rejectedCodeSyntax: new Map<string, string>(), variableNames };
 
     const baseCollections = collections.filter((collection) => !collection.isExtension);
     const extendedCollections = collections.filter((collection) => collection.isExtension) as unknown as ExtendedVariableCollection[];
@@ -236,13 +247,13 @@ export const exportToCSS = async (useSingleDashSeparator: boolean = false, useCo
     // overrides are declared later in the merged :root block and win
     // the CSS cascade.
     for(const collection of baseCollections) {
-      const { root, theme } = await processCollection(collection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped);
+      const { root, theme } = processCollection(collection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped, source);
       root.forEach(v => rootVars.add(v));
       nonRootBlocks.push(...theme);
     }
 
     for (const extCollection of extendedCollections) {
-      const { root, theme } = await processExtendedCollection(extCollection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped);
+      const { root, theme } = processExtendedCollection(extCollection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped, source);
       root.forEach(v => rootVars.add(v));
       nonRootBlocks.push(...theme);
     }

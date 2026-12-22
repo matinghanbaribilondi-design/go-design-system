@@ -2,6 +2,7 @@
   "schemaVersion": "1.0.0",
   "packageMode": "standard",
   "source": "Golden UI",
+  "bundledFonts": [],
   "readiness": {
     "status": "review",
     "validation": {
@@ -19,6 +20,7 @@
     "SKILL.md",
     "agent/context.json",
     "ai-control.md",
+    "assets/index.json",
     "components.css",
     "components.md",
     "components/index.json",
@@ -44,6 +46,12 @@
     "cssVariables": 4,
     "notEmitted": 0,
     "ambiguousValues": 1
+  },
+  "designSummary": {
+    "regions": 4,
+    "proposals": 0,
+    "conflicts": 0,
+    "incompleteScreens": 0
   },
   "unavailableTokens": [],
   "collections": [
@@ -109,6 +117,22 @@
       "width": 390,
       "height": 844,
       "rtl": false,
+      "fonts": [
+        {
+          "family": "Inter",
+          "weights": [
+            400
+          ],
+          "source": "external-stylesheet"
+        }
+      ],
+      "hasIntent": false,
+      "interactionCount": null,
+      "regionRoles": [
+        "screen",
+        "button"
+      ],
+      "evidenceStatus": "observed",
       "cssMode": "standalone",
       "modes": [
         "Dark",
@@ -139,6 +163,22 @@
       "width": 1440,
       "height": 844,
       "rtl": false,
+      "fonts": [
+        {
+          "family": "Inter",
+          "weights": [
+            400
+          ],
+          "source": "external-stylesheet"
+        }
+      ],
+      "hasIntent": false,
+      "interactionCount": null,
+      "regionRoles": [
+        "screen",
+        "button"
+      ],
+      "evidenceStatus": "observed",
       "cssMode": "standalone",
       "modes": [
         "Dark",

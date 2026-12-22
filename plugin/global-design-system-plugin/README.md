@@ -2,6 +2,17 @@
 
 > New to the project or acting as an AI agent? Start with the [full project context](docs/project-context.md); the [documentation index](docs/README.md) gives the recommended reading order.
 
+## 2.3 release candidate
+
+[Read the validation report and remaining limits](docs/v2.3-validation.md). In Review, select a reference to describe its intent, pair a different viewport or opt into a 1× PNG. To include a normal WOFF2 face, supply the file, its Figma family and weight, and confirm redistribution rights. The defaults include no font files or screenshots.
+
+Open preview.html from the extracted Full package to compare two matching PNGs locally. Run npm run test:browser for a separate Chromium smoke test. Set CHROME_PATH if your browser is installed elsewhere.
+
+## 2.2 release candidate
+
+See [scope, agent workflow and validation evidence](docs/v2.2-validation.md).
+For large files select **Reference frames only + dependencies**, choose at least one reference and review the build plan. The default is still **Selected pages + dependencies**. To compare a screen against an export, use the exact Figma ID with the portable lookup command.
+
 ## Install (Figma desktop app)
 Plugins → Development → Import plugin from manifest → choose `manifest.json`. No build is needed:
 `code.js` and `ui.html` are ready to run.
@@ -93,7 +104,7 @@ Token CSS names are deterministic under input reordering. Aliases and explicit b
 ## AI-effectiveness benchmark
 `benchmark/ai/tasks.json` defines six fixed design tasks and three conditions (`no-package`, `current`, `updated`). `scripts/benchmark-ai.mjs` evaluates supplied artifacts with the deterministic UI rules, retrieval evidence, context consumption and required answer phrases. Human visual review and model-assisted review are separate fields and cannot be substituted for each other.
 
-No benchmark artifacts or human reviews exist yet, so the benchmark status is **blocked** and no improvement is reported. See `benchmark/ai/README.md`. Architecture decisions that still require approval are documented in `docs/v2-architecture-decisions.md`; font/asset licensing remains blocked by decision D7.
+No benchmark artifacts or human reviews exist yet, so the benchmark status is **blocked** and no improvement is reported. See `benchmark/ai/README.md`. Architecture decisions that still require approval are documented in `docs/v2-architecture-decisions.md`; the general licensing contract D7 remains proposed. This candidate only records user attestation for explicitly supplied fonts.
 
 ## Source step: AI creativity level
 A discrete slider with exactly six positions, 0–5:

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gds:rules-index:1.0.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "file",
+    "ruleIds"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "file": {
+      "const": "rules/design-rules.json"
+    },
+    "ruleIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

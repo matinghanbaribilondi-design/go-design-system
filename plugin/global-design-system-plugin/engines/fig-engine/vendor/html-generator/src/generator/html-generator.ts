@@ -147,6 +147,8 @@ export interface HtmlGenerationOptions {
    * between the two that a static HTML file can actually carry.
    */
   componentMarkers?: boolean;
+  additionalClasses?: (node: IRNode) => string[];
+  inlineStyle?: (node: IRNode) => string;
   /**
    * Emit `data-figma-id="<id>"` on every node, for a pixel diff to point at.
    *
@@ -310,10 +312,13 @@ export function generateHtml(
       ? `${node.className} ${node.componentOverride.className}`
       : node.className,
     ...(node.themeClasses ?? []),
+    ...(options.additionalClasses?.(node) ?? []),
   ]
     .filter(Boolean)
     .join(' ');
-  const classAttr = classNames ? ` class="${classNames}"` : '';
+  const classes = classNames ? ` class="${escapeHtml(classNames)}"` : '';
+  const style = options.inlineStyle?.(node);
+  const classAttr = style ? `${classes} style="${escapeHtml(style)}"` : classes;
   const componentAttr = options.componentMarkers ? componentMarkerAttrs(node) : '';
   const figmaAttr = figmaIdAttr(node, options);
   const extraAttrs = htmlAttrs(node);

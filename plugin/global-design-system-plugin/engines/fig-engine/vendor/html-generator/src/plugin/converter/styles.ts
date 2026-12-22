@@ -1,6 +1,6 @@
 import { VisualStyles, ConversionOptions } from '../types/ir';
 import { gradientToCss, formatUnit } from './utils';
-import { planStroke } from './strokes';
+import { needsInsideStrokeOverlay, outsideStrokeAsShadow, planStroke } from './strokes';
 import { cssBlendMode } from './blend';
 import { isInLayoutFlow, readDividerGeometry } from './dividers';
 import { TokenResolver, TokenRegistry } from '../../shared/token-resolver';
@@ -33,7 +33,8 @@ function extractFills(node: SceneNode, resolver: TokenResolver, bgLayers: string
   let fillSource: SceneNode = node;
   const mainComp = getMainComponent(node);
 
-  if ('fills' in node && Array.isArray(node.fills) && node.fills.length > 0) {
+  // An empty paint list is a valid instance override.
+  if ('fills' in node && Array.isArray(node.fills)) {
     fillsList = node.fills;
   } else if (mainComp && Array.isArray(mainComp.fills) && mainComp.fills.length > 0) {
     fillsList = mainComp.fills;
@@ -248,7 +249,7 @@ export function extractVisualStyles(
       'cornerRadius' in node ? (node.cornerRadius as number | typeof figma.mixed) : undefined;
     let targetNode: Record<string, unknown> = node as unknown as Record<string, unknown>;
 
-    if ((cr === undefined || cr === 0) && mainComp && 'cornerRadius' in mainComp) {
+    if (cr === undefined && mainComp && 'cornerRadius' in mainComp) {
       cr = mainComp.cornerRadius;
       targetNode = mainComp as unknown as Record<string, unknown>;
     }
@@ -275,7 +276,7 @@ export function extractVisualStyles(
       const corners = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] as const;
       const vals = corners.map((k) => {
         let val = typeof targetNode[k] === 'number' ? (targetNode[k] as number) : 0;
-        if (val === 0 && mainComp && typeof (mainComp as unknown as Record<string, unknown>)[k] === 'number') {
+        if (targetNode[k] === undefined && mainComp && typeof (mainComp as unknown as Record<string, unknown>)[k] === 'number') {
           val = (mainComp as unknown as Record<string, unknown>)[k] as number;
         }
         return (
@@ -290,10 +291,11 @@ export function extractVisualStyles(
   }
 
   // 3. Borders & Strokes
+  let outsideStrokeShadow: string | undefined;
   let strokeList: readonly Paint[] = [];
   let strokeSource: SceneNode = node;
 
-  if ('strokes' in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
+  if ('strokes' in node && Array.isArray(node.strokes)) {
     strokeList = node.strokes;
   } else if (mainComp && Array.isArray(mainComp.strokes) && mainComp.strokes.length > 0) {
     strokeList = mainComp.strokes;
@@ -352,6 +354,10 @@ export function extractVisualStyles(
           }
         }
         styles.boxSizing = 'border-box';
+      } else if (outsideStrokeAsShadow(node, parent)) {
+        outsideStrokeShadow = `0 0 0 ${w(weights.top)} ${strokeColor}`;
+      } else if (!isDashed && needsInsideStrokeOverlay(node, weights)) {
+        styles.gradientBorder = { image: `linear-gradient(${strokeColor}, ${strokeColor})`, width: w(weights.top) };
       } else if (perSide) {
         if (weights.top > 0) styles.borderTop = `${w(weights.top)} ${borderStyle} ${strokeColor}`;
         if (weights.right > 0) styles.borderRight = `${w(weights.right)} ${borderStyle} ${strokeColor}`;
@@ -463,7 +469,7 @@ export function extractVisualStyles(
   }
 
   let rawEffects: readonly Effect[] = [];
-  if ('effects' in node && Array.isArray(node.effects) && node.effects.length > 0) {
+  if ('effects' in node && Array.isArray(node.effects)) {
     rawEffects = node.effects;
   } else if (mainComp && Array.isArray(mainComp.effects) && mainComp.effects.length > 0) {
     rawEffects = mainComp.effects;
@@ -620,6 +626,10 @@ export function extractVisualStyles(
   }
 
 
+
+  if (outsideStrokeShadow) {
+    styles.boxShadow = [outsideStrokeShadow, styles.boxShadow].filter(Boolean).join(', ');
+  }
 
   // 5. Opacity
   if ('opacity' in node && typeof node.opacity === 'number' && node.opacity < 1) {

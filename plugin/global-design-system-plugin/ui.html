@@ -151,6 +151,19 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
 #brief{background:var(--subtle);padding:12px;min-height:92px}#copyState{margin-top:9px}
 @media(max-width:790px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:46px auto minmax(0,1fr) auto}aside{grid-row:2;padding:7px 12px;overflow:visible;border:0;border-bottom:1px solid var(--line)}.nav-label,.nav-stats{display:none}.steps{flex-direction:row;justify-content:space-between}.step{font-size:11px;gap:5px;padding:6px}.intro{padding:16px 0}.intro h1{font-size:21px}.toolbar{gap:5px}.text-btn{padding:6px}.foot{padding:10px 16px}.foot-note{max-width:55%}.sl-label span,.sl-label:not(.on) b{display:none}.sl-labels{height:28px}}
 @media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
+.scope-picker{align-items:center;flex-wrap:wrap}.scope-picker select{margin-left:auto;width:auto;max-width:100%}
+.render-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-size:12px}
+.render-options .scope{align-items:center;gap:6px;padding:3px 0}.render-options select{max-width:175px}
+#scanStats{font-size:12px;line-height:1.6;color:var(--muted);margin:8px 0;white-space:pre-line}
+.design-notes{margin:12px 0;border-top:1px solid var(--line)}
+.design-notes summary{font-size:13px}
+.design-notes label{font-size:12px;display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.note-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.design-notes .search{width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.design-notes textarea.search{min-height:72px;resize:vertical;padding:10px 12px;font:inherit;line-height:1.5}
+.design-notes .scope{flex-direction:row;align-items:center;cursor:pointer}
+.face-entry{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0}.face-entry input.search{flex:1;min-width:95px}.face-entry span{max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fontError{color:#b12831}#fontPick{font-size:12px;max-width:100%}
 </style>
 </head>
 <body>
@@ -198,7 +211,14 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
           <span class="s-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 20.5l-1.9-5.1L5 13.5l5.1-1.9z"/></svg><span id="adhFree"></span></span>
         </div>
       </details>
-      <label class="scope"><input type="checkbox" id="allPages"><span>Include components from all pages<small>Off uses selected pages and their linked dependencies. Recommended for large files.</small></span></label>
+      <label class="scope scope-picker">Component scope
+        <select class="search" id="componentScope">
+          <option value="selected">Selected pages + dependencies</option>
+          <option value="references">Reference frames only + dependencies</option>
+          <option value="all">All pages</option>
+        </select>
+      </label>
+      <div class="info">For large files, choose reference frames only to skip unrelated layers. Selected token collections and styles still apply.</div>
     </section>
 
     <section class="panel" id="panel1">
@@ -206,6 +226,11 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
         <input class="search" id="searchRefs" type="search" placeholder="Search frames…" aria-keyshortcuts="/" aria-label="Search references">
         <button class="text-btn" id="refsReload" title="Refresh thumbnails and frame names">↻ Reload</button>
         <select class="search ref-css" id="refCssMode" aria-label="Reference CSS mode"><option value="standalone">Reference CSS: Standalone</option><option value="shared">Reference CSS: Shared tokens.css</option></select>
+      </div>
+      <div class="render-options">
+        <select class="search" aria-label="Image export scale" id="imageScale"><option value="auto">Images · Auto</option><option value="1">Images · 1×</option></select>
+        <label class="scope" title="Reject missing, truncated or fallback renders"><input type="checkbox" id="strictRefs" checked>Require complete renders</label>
+        <label class="scope" title="Match unbound colors only when exactly one token has that value"><input type="checkbox" id="matchColors" checked>Match unique colors</label>
       </div>
       <div class="toolbar selection">
         <button id="onlySelected" aria-pressed="false" class="chip">Selected only</button>
@@ -222,17 +247,35 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
       <div class="review" id="review">
         <div class="review-title"><span>Export plan</span><span class="chip">Full package</span></div>
         <div id="planRows"></div>
+        <details class="design-notes" id="typeAssets">
+          <summary>Local fonts · optional</summary>
+          <p class="info">Normal WOFF2 faces only. Use exact Figma family names and weights, for example 400 or 100 900 for a variable font. Limit 12 MiB.</p>
+          <input type="file" id="fontPick" multiple accept=".woff2" aria-label="Choose WOFF2 fonts">
+          <div id="fontEntries"></div>
+          <label class="scope" id="consentRow" hidden><input type="checkbox" id="fontConsent">I have permission to redistribute these fonts with this package.</label>
+          <div id="fontError" role="alert"></div>
+        </details>
         <div id="planNotice" role="status"></div>
+        <details class="design-notes" id="designNotes">
+          <summary>Design intent &amp; visual checks</summary>
+          <div class="note-grid">
+            <label>Reference<select class="search" id="noteScreen"></select></label>
+            <label>Same screen at another width<select class="search" id="notePeer"></select></label>
+          </div>
+          <label>Design intent for this screen<textarea class="search" id="noteText" dir="auto" maxlength="800" placeholder="What must stay unchanged? Which states or layout choices matter?"></textarea></label>
+          <label class="scope"><input type="checkbox" id="notePng">Include this frame as a 1× PNG for visual comparison</label>
+          <p class="info" id="noteStatus"></p>
+        </details>
       </div>
       <div class="progress-wrap hide" id="buildProgress">
         <div class="activity"><span class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="elapsed">0.0s</span></div>
         <div class="ring"><svg viewBox="0 0 150 150" aria-label="Build progress"><circle class="track" cx="75" cy="75" r="65"></circle><circle class="progress" id="ringProgress" cx="75" cy="75" r="65"></circle></svg><div class="percent"><strong id="percent">0%</strong><span id="percentLabel">COMPLETE</span></div></div>
         <h2 id="buildTitle">Preparing your design system</h2><p class="progress-sub" id="buildSub">Reading selected Figma sources…</p>
         <div class="task-list" id="taskList">
-          <div class="task current" data-task="0"><span class="task-mark">1</span><span>Reading selected pages and assets</span></div>
-          <div class="task" data-task="1"><span class="task-mark">2</span><span>Mapping variables and token aliases</span></div>
-          <div class="task" data-task="2"><span class="task-mark">3</span><span>Collecting components, variants and states</span></div>
-          <div class="task" data-task="3"><span class="task-mark">4</span><span>Rendering references and component HTML with fig-engine</span></div>
+          <div class="task current" data-task="0"><span class="task-mark">1</span><span>Mapping variables and token aliases</span></div>
+          <div class="task" data-task="1"><span class="task-mark">2</span><span>Reading local styles</span></div>
+          <div class="task" data-task="2"><span class="task-mark">3</span><span>Scanning pages, components and dependencies</span></div>
+          <div class="task" data-task="3"><span class="task-mark">4</span><span>Detecting icons and rendering HTML</span></div>
           <div class="task" data-task="4"><span class="task-mark">5</span><span>Packaging files for AI agents</span></div>
         </div>
         <details id="trace"><summary>Build activity</summary><ol id="events"></ol></details>
@@ -242,7 +285,8 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
 
     <section class="panel" id="panel3">
       <div class="complete"><div class="complete-inner">
-        <div class="report" id="report"><span class="success-icon" id="statusIcon" aria-hidden="true"></span><div>
+        <details id="scanStats" hidden><summary>Source scan timings</summary><div id="scanTimes"></div></details>
+      <div class="report" id="report"><span class="success-icon" id="statusIcon" aria-hidden="true"></span><div>
         <h2 id="readyTitle">Your design system is ready</h2><p id="readySub" role="status">The package includes agent instructions, a design-system skill and a readiness report.</p>
         <ul id="gaps"></ul></div></div>
         <div class="handoff">
@@ -337,7 +381,7 @@ function drawFoot() {
     note.textContent = S.loadingFrames ? 'Reading selected pages…' : S.selRefs.size + ' references · ' + (S.refCss === 'shared' ? 'Shared tokens.css' : 'Standalone CSS');
   }
   if (S.step === 2) {
-    n.disabled = S.building || !S.selPages.size;
+    n.disabled = readingFonts || S.building || !S.selPages.size || ($('componentScope').value === 'references' && !S.selRefs.size);
     n.textContent = S.building ? 'Building…' : S.errors.length ? 'Try again' : 'Build package →';
     note.textContent = S.building ? 'Keep this window open.' : 'Your Figma layers stay unchanged.';
   }
@@ -346,26 +390,63 @@ function drawFoot() {
     el.disabled=S.building || k===S.step || (k===3 ? !S.built : k>S.maxStep || (k>0 && !S.selPages.size) || (k===2 && !S.refLoaded));
   });
 }
+const screenNotes = new Map();
+function noteOptions(rows) {
+  return rows.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.page+' / '+f.name+' · '+f.w+'×'+f.h+' · '+f.id)+'</option>').join('');
+}
+function selectedNotes(){
+  const notes={};
+  for(const [id,n] of screenNotes){
+    if(S.selRefs.has(id)) notes[id]={...n,compareTo:S.selRefs.has(n.compareTo)?n.compareTo:''};
+  }
+  return notes;
+}
+function noteSummary(){
+  const all=Object.values(selectedNotes());
+  $('noteStatus').textContent=all.filter(n=>n.intent.trim()).length+' notes · '+all.filter(n=>n.compareTo).length+' viewport pairs · '+all.filter(n=>n.png).length+' PNGs. Included in this export only. PNG limits: 8 MP per frame, 24 MiB total.';
+}
+function openScreenNote(){
+  const id=$('noteScreen').value, current=S.frames.find(f=>f.id===id), n=screenNotes.get(id);
+  if (!current) return;
+  $('notePeer').innerHTML='<option value="">No comparison</option>'+noteOptions(S.frames.filter(f=>S.selRefs.has(f.id)&&f.w!==current.w));
+  $('notePeer').value=n && S.selRefs.has(n.compareTo) ? n.compareTo : '';
+  $('noteText').value=n?.intent || '';
+  $('notePng').checked=!!n?.png;
+  noteSummary();
+}
+function saveScreenNote(){
+  const id=$('noteScreen').value;
+  if(!id)return;
+  screenNotes.set(id,{intent:$('noteText').value,compareTo:$('notePeer').value,png:$('notePng').checked});
+  noteSummary();
+}
+$('noteScreen').onchange=openScreenNote;
+$('noteText').oninput=$('notePeer').onchange=$('notePng').onchange=saveScreenNote;
 function drawPlan(){
+  $('designNotes').hidden=!S.selRefs.size;
+  $('noteScreen').innerHTML=noteOptions(S.frames.filter(f=>S.selRefs.has(f.id)));
+  openScreenNote();
   $('review').classList.remove('hide'); $('buildProgress').classList.add('hide');
-  const level=S.steps[S.creativity], all=$('allPages').checked;
+  const level=S.steps[S.creativity], scope=$('componentScope').value, all=scope==='all';
   const rows=[
     ['Source pages',S.selPages.size+' of '+S.pages.length,0],
-    ['Components',all?'All pages':'Selected pages + dependencies',0],
+    ['Components',all?'All pages':scope==='references'?'Reference frames + dependencies':'Selected pages + dependencies',0],
     ['Assets',ASSETS.filter(a=>S.selAssets.has(a.id)).map(a=>a.title).join(', ') || 'None',0],
     ['AI creativity',level ? level.label : 'Strict',0],
     ['Reference frames',S.selRefs.size || 'None',1],
-    ['Reference CSS',S.refCss==='shared'?'Shared tokens.css':'Standalone',1]
+    ['Reference CSS',S.refCss==='shared'?'Shared tokens.css':'Standalone',1],
+    ['Rendering', ($('strictRefs').checked?'Complete only':'Allow partial')+' · '+($('imageScale').value==='1'?'1×':'Auto')+' · '+($('matchColors').checked?'Unique matches':'Bound colors only'),1]
   ];
   $('planRows').innerHTML=rows.map(([k,v,i])=>'<button class="plan-row" data-edit="'+i+'"><span>'+k+'</span><b>'+esc(v)+'</b><span>›</span></button>').join('');
   $('planRows').querySelectorAll('button').forEach((b,index)=>b.onclick=()=>{
     setStep(Number(b.dataset.edit));
     if(index===0 || index===2) $(index===2?'assetsTab':'pagesTab').click();
-    if(index===1)$('allPages').focus();
+    if(index===1)$('componentScope').focus();
     if(index===3){document.querySelector('.adh').open=true;$('adhTrack').focus();}
     if(index===5)$('refCssMode').focus();
+    if(index===6)$('imageScale').focus();
   });
-  $('planNotice').textContent=[all?'All pages will load. Large libraries can take longer.':'',!S.selAssets.has('tokens')?'Variables are off. Only required dependencies may be included.':'',!S.selRefs.size?'No reference screens selected.':''].filter(Boolean).join(' ');
+  $('planNotice').textContent=[all?'All pages will load. Large libraries can take longer.':'',!S.selAssets.has('tokens')?'Variables are off. Only required dependencies may be included.':'',!S.selRefs.size?(scope==='references'?'Select a reference or change component scope.':'No reference screens selected.'):''].filter(Boolean).join(' ');
 }
 let timer, started;
 function stopTiming(){clearInterval(timer);$('buildProgress').classList.remove('running');}
@@ -582,10 +663,10 @@ function drawRefs() {
 
 // ---------- Step 3: build ----------
 const TASKS = [
-  [0, 27, 'Reading selected pages and assets'],
-  [27, 58, 'Mapping variables and token aliases'],
-  [58, 80, 'Collecting components, variants and states'],
-  [80, 97, 'Rendering references and component HTML with fig-engine'],
+  [0, 20, 'Mapping variables and token aliases'],
+  [20, 30, 'Reading local styles'],
+  [30, 88, 'Scanning pages, components and dependencies'],
+  [88, 97, 'Detecting icons and rendering HTML'],
   [97, 101, 'Packaging files for AI agents']
 ];
 function drawProgress() {
@@ -605,7 +686,53 @@ function drawProgress() {
   $('buildSub').textContent = p >= 100 ? 'Done.' : (S.progressLabel || (active >= 0 ? TASKS[active][2] + '…' : 'Starting…'));
   $('buildTitle').textContent = p >= 100 ? 'Package ready' : 'Preparing your design system';
 }
+// Keep file bytes in the UI until the designer explicitly includes them.
+let fontRows=[], readingFonts=false;
+function drawFontEntries(){
+  $('fontEntries').replaceChildren();
+  $('consentRow').hidden=!fontRows.length;
+  for (const row of fontRows) {
+    const wrap=document.createElement('div'); wrap.className='face-entry';
+    const name=document.createElement('span'); name.textContent=row.name;wrap.appendChild(name);
+    for (const key of ['family','weight']) {
+      const field=document.createElement('input'); field.className='search';field.value=row[key];
+      field.placeholder=key==='weight'?'Weight or range':'Figma family';
+      field.setAttribute('aria-label',row.name+' '+key);
+      field.oninput=()=>{row[key]=field.value.trim();};
+      wrap.appendChild(field);
+    }
+    const remove=document.createElement('button'); remove.className='text-btn';remove.textContent='Remove';
+    remove.onclick=()=>{fontRows=fontRows.filter(x=>x!==row);$('fontError').textContent='';drawFontEntries();};
+    wrap.appendChild(remove);$('fontEntries').appendChild(wrap);
+  }
+}
+$('fontPick').onchange=async event=>{
+  const files=Array.from(event.target.files); event.target.value='';
+  if (!files.length || readingFonts) return;
+  $('fontConsent').checked=false; $('fontError').textContent='';
+  readingFonts=true; $('fontPick').disabled=true; drawFoot();
+  try {
+    if (files.concat(fontRows).reduce((t,f)=>t+f.size,0)>12*1024*1024) throw Error('Choose up to 12 MiB of fonts.');
+    const added=[];
+    for(const f of files){
+      const bytes=await f.arrayBuffer();
+      if (bytes.byteLength<48 || new DataView(bytes).getUint32(0)!==0x774f4632) throw Error('Expected WOFF2: '+f.name);
+      await new FontFace('GDSValidation',bytes.slice(0)).load();
+      const content=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read '+f.name));
+        reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f);
+      });
+      added.push({name:f.name,size:f.size,family:'',weight:'',content});
+    }
+    fontRows=fontRows.concat(added);$('fontConsent').checked=false;drawFontEntries();
+  } catch(e){$('fontError').textContent=e.message;}
+  finally {readingFonts=false;$('fontPick').disabled=false;drawFoot();}
+};
 function startBuild() {
+  if(readingFonts) return;
+  if(fontRows.length && (!$('fontConsent').checked || fontRows.some(f=>!f.family || !f.weight))){
+    $('typeAssets').open=true;$('fontError').textContent='Enter each family and weight and confirm redistribution rights, or remove the files.';return;
+  }
   if (S.building) return;
   if (!S.selPages.size) { setStep(0); return; }
   $('review').classList.add('hide');$('buildProgress').classList.remove('hide');$('buildProgress').classList.add('running');
@@ -616,7 +743,7 @@ function startBuild() {
   S.building = true; S.built = false; S.files = []; S.incoming = {}; S.errors = [];
   S.progress = 0; S.progressLabel = ''; $('buildMsg').classList.remove('show'); $('buildMsg').textContent = ''; $('percentLabel').textContent = 'COMPLETE';
   drawProgress(); drawFoot();
-  send('analyze', { compact: true, sel: selObj(), ctx: { mode: 'skip' }, dd: { include: [], components: {} } });
+  send('analyze', { compact: true, sel: selObj(), ctx: { mode: 'skip', screens:selectedNotes(), fontFiles:fontRows.map(({family,weight,content})=>({family,weight,content})), fontConsent:$('fontConsent').checked }, dd: { include: [], components: {} } });
 }
 
 function selObj() {
@@ -627,11 +754,11 @@ function selObj() {
     collectionIds: hasTokens ? S.collections.map(c => c.id) : [],
     categories: null,
     styles: S.selAssets.has('styles'),
-    styleIds: [],
+    styleIds: null,
     libStyles: true,
     icons: hasIcons,
     iconSvg: hasIcons,
-    componentScope: $('allPages').checked ? 'all' : 'selected',
+    componentScope: $('componentScope').value || 'selected',
     componentIds: null,
     componentHtml: true,
     iconPack: '',
@@ -639,7 +766,9 @@ function selObj() {
     adherence: S.adherence,
     refEmbedImages: false,
     refCss: S.refCss,
-    refMatchColors: true,
+    strictRefs: $('strictRefs').checked,
+    imageScale: $('imageScale').value==='1' ? 1 : 'auto',
+    refMatchColors: $('matchColors').checked,
     refEngine: 'fig-engine',
     depPolicy: 'auto_include',
     sections: {}
@@ -667,7 +796,8 @@ function prepareBrief(catalog) {
   select.onchange = () => {
     const r = refs[select.value];
     const target = r ? 'Use ' + JSON.stringify(r.file) + ' at ' + r.width + ' x ' + r.height + (r.rtl ? ' RTL' : '') + '. Look up screen ID ' + JSON.stringify(r.id) + '. ' : refs.length ? 'Identify the nearest exported screen and explain your choice. ' : 'No reference screen was exported. Report missing evidence. ';
-    $('brief').value = 'Use the extracted design system ' + JSON.stringify(S.fileName) + '. Read AGENTS.md and SKILL.md, check agent/context.json and report relevant gaps first. ' + target + 'Preserve navigation, layout, fonts and modes. Reuse exact variants and tokens.css. Run strict UI verification and compare the render at the source viewport. Report any unverified checks.';
+    const evidence = refs.length ? 'Inspect designEvidence and designDecisions in reference/index.json when present. Look up applicable regions with --screen and the chosen ID. Match data-figma-id or className in the HTML. Keep each container direction independent of text direction. Read designer intent, viewportComparison and behavior.interactions. Cite chosen regions and explain conflicts. ' : '';
+    $('brief').value = 'Use the extracted design system ' + JSON.stringify(S.fileName) + '. Read AGENTS.md and SKILL.md, check agent/context.json and report relevant gaps first. ' + target + evidence + 'Preserve navigation, layout, fonts and modes. Reuse exact variants and tokens.css. Run strict UI verification and compare at the source viewport when available. Report any unverified checks.';
     $('copyState').textContent = 'Unzip the package in your project and paste these instructions with your task.';
   };
   select.onchange();
@@ -693,6 +823,12 @@ function drawFiles() {
   $('fileSearch').value = ''; $('fileSearch').oninput();
   const an = S.analysis || {};
   const s = an.summary || {};
+  $('scanStats').hidden=!an.metrics;
+  if(an.metrics) {
+    const m=an.metrics;
+    $('scanTimes').textContent=['Variables '+m.variableMs+' ms · Styles '+m.styleMs+' ms', ...m.pages.map(p=>
+      (S.pages.find(page=>page.id===p.pageId)?.name || p.pageId)+' · Load '+p.loadMs+' ms · Scan '+p.scanMs+' ms · '+p.visited+' layers · '+p.resolved+' instances')].join('\n');
+  }
   const bits = [`${files.length} files`, bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB'];
   if (s.tokens != null) bits.push(`${s.tokens} tokens`);
   if (s.components != null) bits.push(`${s.components} components`);
@@ -707,6 +843,8 @@ function drawFiles() {
   $('report').dataset.state = status;
   $('statusIcon').textContent = status === 'ready' ? 'OK' : '!';
   $('gaps').innerHTML = (readiness ? readiness.gaps || [] : ['Missing readiness report. Rebuild before using this package.']).map(g => '<li>' + esc(g) + '</li>').join('');
+  const summary = catalog.designSummary;
+  if (summary) bits.push(summary.regions+' regions', summary.proposals+' proposed rules', summary.conflicts+' conflicts', summary.incompleteScreens+' incomplete screens');
   prepareBrief(catalog);
   $('readyTitle').textContent = status === 'ready' ? 'Your design system is ready' : status === 'blocked' ? 'Design system needs fixes' : 'Design system needs review';
   $('download').textContent = status === 'blocked' || status === 'unavailable' ? 'Download draft ZIP ↓' : 'Download ZIP ↓';
@@ -720,18 +858,35 @@ function drawFiles() {
 // ---------- ZIP ----------
 const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc = b => { let c = -1; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (~c) >>> 0; };
-function zip(files) {
+async function zip(files) {
   const e = new TextEncoder(), parts = [], cd = []; let off = 0;
+  let canCompress = typeof CompressionStream === 'function' && typeof Response === 'function';
   for (const f of files) {
-    const nm = e.encode(f.path), da = f.binary ? b64bytes(f.content) : e.encode(f.content), c = crc(da);
-    const l = new DataView(new ArrayBuffer(30)); l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint16(12, 0x21, true); l.setUint32(14, c, true); l.setUint32(18, da.length, true); l.setUint32(22, da.length, true); l.setUint16(26, nm.length, true); parts.push(l.buffer, nm, da);
-    const h = new DataView(new ArrayBuffer(46)); h.setUint32(0, 0x02014b50, true); h.setUint16(4, 20, true); h.setUint16(6, 20, true); h.setUint16(8, 0x0800, true); h.setUint16(14, 0x21, true); h.setUint32(16, c, true); h.setUint32(20, da.length, true); h.setUint32(24, da.length, true); h.setUint16(28, nm.length, true); h.setUint32(42, off, true); cd.push(h.buffer, nm); off += 30 + nm.length + da.length;
+    const nm = e.encode(f.path), raw = f.binary ? b64bytes(f.content) : e.encode(f.content), c = crc(raw);
+    let da = raw, method = 0;
+    if (canCompress && !f.binary && raw.length >= 1024) {
+      try {
+        const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+        if (compressed.length < raw.length) { da = compressed; method = 8; }
+      } catch (_) { canCompress = false; }
+    }
+    const l = new DataView(new ArrayBuffer(30)); l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint16(8, method, true); l.setUint16(12, 0x21, true); l.setUint32(14, c, true); l.setUint32(18, da.length, true); l.setUint32(22, raw.length, true); l.setUint16(26, nm.length, true); parts.push(l.buffer, nm, da);
+    const h = new DataView(new ArrayBuffer(46)); h.setUint32(0, 0x02014b50, true); h.setUint16(4, 20, true); h.setUint16(6, 20, true); h.setUint16(8, 0x0800, true); h.setUint16(10, method, true); h.setUint16(14, 0x21, true); h.setUint32(16, c, true); h.setUint32(20, da.length, true); h.setUint32(24, raw.length, true); h.setUint16(28, nm.length, true); h.setUint32(42, off, true); cd.push(h.buffer, nm); off += 30 + nm.length + da.length;
   }
   const cs = cd.reduce((a, b) => a + b.byteLength, 0), z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cs, true); z.setUint32(16, off, true);
   return new Blob(parts.concat(cd, [z.buffer]), { type: 'application/zip' });
 }
 function dl(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); }
-$('download').onclick = () => { if (!S.files.length) return; const draft = !S.agentReadiness || S.agentReadiness.status === 'blocked'; dl(slug(S.fileName) + '-design-system' + (draft ? '-draft' : '') + '.zip', zip(S.files.map(f => ({ path: f.path, content: f.content, binary: f.binary })))); };
+$('download').onclick = async () => {
+  const button=$('download'), label=button.textContent;
+  if (!S.files.length || button.disabled) return;
+  const draft = !S.agentReadiness || S.agentReadiness.status === 'blocked';
+  button.disabled=true; button.textContent='Preparing ZIP…';
+  try { dl(slug(S.fileName) + '-design-system' + (draft ? '-draft' : '') + '.zip', await zip(S.files)); }
+  catch (error) { $('readySub').textContent='Could not create ZIP. ' + error.message; }
+  finally { button.disabled=false; button.textContent=label; }
+};
 $('rebuild').onclick = () => { S.maxStep=0; S.errors=[]; fileRows = []; $('screenChoice').onchange = null; S.built = false; S.building = false; S.files = []; S.incoming = {}; S.analysis = null; $('fileList').innerHTML = ''; $('readySub').textContent = COPY[3][1]; setStep(0); };
 
 // ---------- Messages ----------
@@ -741,7 +896,10 @@ function handle(m) {
     S.loaded = true; S.fileName = d.fileName || 'Figma file'; S.pages = d.pages || []; S.collections = d.collections || []; S.comps = d.comps || []; S.counts = d.counts || {}; S.saved = d.saved || null; S.engine = d.engine || null;
     $('filePill').textContent = S.fileName;
     $('inventory').innerHTML=['pages','collections','variables','styles'].map(k=>'<div><span>'+k+'</span><b>'+Number(S.counts[k]||0)+'</b></div>').join('');
-    $('allPages').checked=S.saved?.componentScope==='all';
+    $('componentScope').value=['references','all'].includes(S.saved?.componentScope) ? S.saved.componentScope : 'selected';
+    $('strictRefs').checked=S.saved?.strictRefs!==false;
+    $('matchColors').checked=S.saved?.refMatchColors!==false;
+    $('imageScale').value=S.saved?.imageScale===1?'1':'auto';
     S.steps = d.steps || [];
     S.refCss = S.saved && S.saved.refCss === 'standalone' ? 'standalone' : 'shared'; $('refCssMode').value = S.refCss;
     const savedLevel = S.saved && S.saved.adherence;

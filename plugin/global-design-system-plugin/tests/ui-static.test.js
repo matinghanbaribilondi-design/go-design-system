@@ -4,6 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ui = fs.readFileSync(path.join(__dirname, '..', 'ui.html'), 'utf8'), harness = fs.readFileSync(path.join(__dirname, 'preview-harness.html'), 'utf8');
 
+const labels = Array.from(ui.matchAll(/data-task="\d+"><span[^>]*>\d+<\/span><span>([^<]+)/g),m=>m[1]);
+const stages = Array.from(ui.matchAll(/\[(\d+), (\d+), '([^']+)'\]/g),m=>[+m[1],+m[2],m[3]]);
+assert.deepEqual(labels, stages.map(t=>t[2]));
+assert.match(stages.find(([a,b])=>30>=a && 30<b)[2], /Scanning pages/);
 assert.match(ui, /aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"/, 'slider advertises six positions');
 assert.match(ui, /Hard design-system constraints enforced/);
 assert.match(ui, /creative freedom/);

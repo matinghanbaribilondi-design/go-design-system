@@ -16,12 +16,12 @@ component and two reference frames. A real file with more components or frames p
 | Mode | Files | What it adds |
 |---|---|---|
 | `minimal` | 8 | `AGENTS.md`, `agent/context.json`, `design.md`, `tokens.css`, `SKILL.md`, `ai-control.md` and one HTML per reference frame |
-| `standard` | 18 | adds `tokens.md`, `components.md`, `components.css`, component HTML, `components/index.json`, `reference/index.json`, `validation.md` and three task guides |
-| `full` | 24 | adds `metadata/token-map.json`, `metadata.json`, `manifest.json`, `validation-report.json`, `preview.html` for screens and variants, standalone `scripts/verify.mjs` |
-| `agent` | 25 | adds `rules/validation-rules.json` |
+| `standard` | 19 | adds `assets/index.json` when fonts or binaries exist, `tokens.md`, `components.md`, `components.css`, component HTML, `components/index.json`, `reference/index.json`, `validation.md` and three task guides |
+| `full` | 28 | adds `rules/index.json`, `rules/design-rules.json`, `metadata/decisions.json`, `metadata/token-map.json`, `metadata.json`, `manifest.json`, `validation-report.json`, `preview.html` for screens and variants, standalone `scripts/verify.mjs` |
+| `agent` | 29 | adds `rules/validation-rules.json` |
 <!-- FILE-COUNTS:END -->
 
-The UI always requests `full` (`ui.html` sends `mode: 'full'`), so a downloaded package is the 24-file shape above,
+The UI always requests `full` (`ui.html` sends `mode: 'full'`), so a downloaded package is the 28-file shape above,
 plus one HTML file per component variant and per reference frame.
 
 ## Files

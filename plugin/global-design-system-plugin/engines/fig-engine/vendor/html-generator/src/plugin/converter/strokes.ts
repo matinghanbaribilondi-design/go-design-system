@@ -145,6 +145,24 @@ function strokesIncludedInLayout(src: Record<string, unknown>): boolean {
   return value === true;
 }
 
+/** A uniform solid outer stroke can paint outside its box without moving flex items. */
+export function outsideStrokeAsShadow(node: SceneNode, parent?: BaseNode | null): boolean {
+  if (!parent || !('layoutMode' in parent) || parent.layoutMode === 'NONE' ||
+      parent.strokesIncludedInLayout !== false) return false;
+  if (node.type !== 'FRAME' && node.type !== 'INSTANCE' && node.type !== 'COMPONENT') return false;
+  const src = node as unknown as Record<string, unknown>;
+  if (strokeAlignOf(src) !== 'OUTSIDE' || node.dashPattern?.length) return false;
+  return activeStroke(node.strokes)?.type === 'SOLID' && isUniform(readStrokeShape(src).weights);
+}
+
+/** A CSS border cannot give back more space than the frame has padding. */
+export function needsInsideStrokeOverlay(node: SceneNode, weights: StrokeWeights): boolean {
+  if (!('layoutMode' in node) || node.layoutMode === 'NONE' || !node.children?.length ||
+      node.strokesIncludedInLayout !== false || node.strokeAlign !== 'INSIDE' ||
+      !isUniform(weights) || node.dashPattern?.length) return false;
+  return Math.min(node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft) < weights.top;
+}
+
 /**
  * The border this node will actually paint, per side in px, or null when it
  * paints none.
@@ -183,6 +201,7 @@ export function layoutBorderWeights(node: SceneNode): StrokeWeights | null {
     // emitted as real borders on the weighted sides.
     return isUniform(weights) ? null : weights;
   }
+  if (paint.type === 'SOLID' && needsInsideStrokeOverlay(node, weights)) return null;
   if (strokeAlignOf(src) === 'OUTSIDE') return null;
   return weights;
 }

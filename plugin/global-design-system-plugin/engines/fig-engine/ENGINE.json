@@ -6,21 +6,21 @@
   "primarySource": "html-generator",
   "source": {
     "htmlGenerator": {
-      "path": "C:\\Users\\matin.ghanbari\\Desktop\\git hub\\figma-ai\\html-generator",
+      "path": "../../../figma-ai/html-generator",
       "version": "1.0.0",
-      "commit": "4b02080",
+      "commit": "0f74511",
       "role": "renderer-and-export-engine"
     },
     "figEngine": {
-      "path": "C:\\Users\\matin.ghanbari\\Desktop\\git hub\\figma-ai\\fig-engine",
+      "path": "../../../figma-ai/fig-engine",
       "version": "1.0.0",
-      "commit": "4b02080",
+      "commit": "0f74511",
       "role": "legacy-parser-not-runtime"
     }
   },
-  "syncedAt": "2026-10-31T13:24:00.409Z",
-  "filesHash": "63c4c172135e",
-  "files": 40,
+  "syncedAt": "2026-12-22T09:29:06.606Z",
+  "filesHash": "2a05d44acb08",
+  "files": 42,
   "entries": [
     "html-generator/src/plugin/converter/index.ts",
     "html-generator/src/plugin/converter/utils.ts",

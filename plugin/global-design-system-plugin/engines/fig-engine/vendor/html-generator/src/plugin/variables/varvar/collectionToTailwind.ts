@@ -1,3 +1,4 @@
+import { readStylesheetSnapshot, type StylesheetSnapshot } from './stylesheet-snapshot';
 import { rgbToCssColor } from "./color";
 import { formatFloat32 } from "./numberFormat";
 import {
@@ -14,7 +15,7 @@ import type { NameOptions } from "./stringTransformation";
 import { shouldUnitizeNumericValue } from "./scopeToDTCG";
 import { DEFAULT_UNIT_OPTIONS, formatNumericValue, toUnitOptions } from "./units";
 import type { UnitOptions } from "./units";
-import type { ExportUnit } from "./types";
+import type { CollectionSnapshot, ExportUnit, VariableSnapshot, VariableStylesheetSource } from "./types";
 
 /**
  * Maps a Figma variable scope to its Tailwind v4 theme namespace token.
@@ -199,7 +200,7 @@ function transformToTailwindName(
  * @param groupSeparator - What Figma's `/` group delimiter becomes in the name
  * @param nameOptions - Per-run code-syntax option and rejection registry
  */
-function resolveTailwindVarName(figVar: Variable, groupSeparator: string, nameOptions: NameOptions): string {
+function resolveTailwindVarName(figVar: VariableSnapshot, groupSeparator: string, nameOptions: NameOptions): string {
     if (nameOptions.useCodeSyntaxName) {
         const override = figVar.codeSyntax?.WEB;
         const fromCodeSyntax = toCodeSyntaxCssVar(override);
@@ -210,7 +211,7 @@ function resolveTailwindVarName(figVar: Variable, groupSeparator: string, nameOp
             recordRejectedCodeSyntax(nameOptions.rejectedCodeSyntax, figVar.name, override);
         }
     }
-    return transformToTailwindName(figVar.name, figVar.resolvedType, figVar.scopes, groupSeparator);
+    return transformToTailwindName(nameOptions.variableNames?.get(figVar.id) ?? figVar.name, figVar.resolvedType, figVar.scopes, groupSeparator);
 }
 
 /**
@@ -223,11 +224,11 @@ function resolveTailwindVarName(figVar: Variable, groupSeparator: string, nameOp
  * @param appendPxToUnscoped - Also unitize numbers whose scoping is undecided
  * @returns Object containing theme variables and custom variants
  */
-async function processCollection({
+function processCollection({
     name: _name,
     modes,
     variableIds,
-}: VariableCollection, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean): Promise<{ theme: string[], variants: string[] }> {
+}: CollectionSnapshot, groupSeparator: string, nameRegistry: Map<string, Set<string>>, nameOptions: NameOptions, unitOptions: UnitOptions, appendPxToUnscoped: boolean, source: StylesheetSnapshot): { theme: string[], variants: string[] } {
     const themeVars: string[] = [];
     const customVariants: string[] = [];
     const validTypes = new Set(["COLOR", "FLOAT", "BOOLEAN", "STRING"]);
@@ -236,9 +237,9 @@ async function processCollection({
         let cssVars: string[] = [];
 
         for (const variableId of variableIds) {
-            const figVar = await figma.variables.getVariableByIdAsync(variableId);
+            const figVar = source.variables.get(variableId) ?? null;
             if (figVar !== null) {
-                const { name, resolvedType, valuesByMode, scopes, description }: Variable = figVar;
+                const { name, resolvedType, valuesByMode, scopes, description } = figVar;
                 const value = valuesByMode[mode.modeId];
 
                 if (value !== undefined && validTypes.has(resolvedType)) {
@@ -251,7 +252,7 @@ async function processCollection({
                     const isBool: boolean = resolvedType === "BOOLEAN";
 
                     if (typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS') {
-                        const linkedVar = await figma.variables.getVariableByIdAsync(value.id);
+                        const linkedVar = source.variables.get(value.id) ?? null;
 
                         if(linkedVar) {
                             const linkedName = resolveTailwindVarName(linkedVar, groupSeparator, nameOptions);
@@ -309,18 +310,23 @@ async function processCollection({
  *        undecided (no scopes, or ALL_SCOPES). Off by default.
  * @returns Tailwind CSS string with @theme directive and @custom-variant directives
  */
-export const exportToTailwind = async (useSingleDashSeparator: boolean = true, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false): Promise<string> => {
-    const collections = await figma.variables.getLocalVariableCollectionsAsync();
-    const groupSeparator = useSingleDashSeparator ? SINGLE_GROUP_SEPARATOR : DEFAULT_GROUP_SEPARATOR;
+export const exportToTailwind = async (useSingleDashSeparator: boolean = true, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false, variableNames?: ReadonlyMap<string, string>, source: VariableStylesheetSource = figma.variables): Promise<string> => {
+  const snapshot = await readStylesheetSnapshot(source);
+  return renderTailwind(snapshot, useSingleDashSeparator, useCodeSyntaxName, exportUnit, rootFontSize, appendPxToUnscoped, variableNames);
+};
+
+export const renderTailwind = (source: StylesheetSnapshot, useSingleDashSeparator: boolean = true, useCodeSyntaxName: boolean = false, exportUnit: ExportUnit = DEFAULT_UNIT_OPTIONS.unit, rootFontSize: number = DEFAULT_UNIT_OPTIONS.rootFontSize, appendPxToUnscoped: boolean = false, variableNames?: ReadonlyMap<string, string>): string => {
+  const { collections } = source;
+  const groupSeparator = useSingleDashSeparator ? SINGLE_GROUP_SEPARATOR : DEFAULT_GROUP_SEPARATOR;
     const unitOptions = toUnitOptions(exportUnit, rootFontSize);
     try {
         const themeVars = new Set<string>();  // Use Set to avoid duplicates
         const customVariants: string[] = [];
         const nameRegistry = new Map<string, Set<string>>();
-        const nameOptions: NameOptions = { useCodeSyntaxName, rejectedCodeSyntax: new Map<string, string>() };
+        const nameOptions: NameOptions = { useCodeSyntaxName, rejectedCodeSyntax: new Map<string, string>(), variableNames };
 
         for(const collection of collections) {
-            const { theme, variants } = await processCollection(collection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped);
+            const { theme, variants } = processCollection(collection, groupSeparator, nameRegistry, nameOptions, unitOptions, appendPxToUnscoped, source);
             theme.forEach(v => themeVars.add(v));
             customVariants.push(...variants);
         }

@@ -60,12 +60,14 @@ global.figma = { base64Encode: b => Buffer.from(b).toString('base64'), getImageB
   variables: { getLocalVariablesAsync: async () => vars, getLocalVariableCollectionsAsync: async () => [{ id: 'c1', name: 'Theme', modes: [{ modeId: 'm1', name: 'Light' }], defaultModeId: 'm1' }] },
   getLocalTextStylesAsync: async () => styles.text, getLocalPaintStylesAsync: async () => styles.paint, getLocalEffectStylesAsync: async () => styles.effect,
   getStyleByIdAsync: async id => id === 'S:text2' ? libStyle : null, getNodeByIdAsync: async id => nodes[id] || null };
+inst.reactions=[{trigger:{type:'ON_HOVER'},actions:[{type:'NODE',navigation:'OVERLAY',destinationId:'fr:3',transition:{type:'DISSOLVE',duration:0.2,easing:{type:'EASE_IN'}}}]}];
 require('../code.js');
 const send = async msg => { out.length = 0; await figma.ui.onmessage(msg); return out.slice(); };
 const get = (arr, t) => (arr.find(m => m.type === t) || {}).data;
 const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => { if (m.type === 'file') files.push({ path: m.data.path, content: m.data.content, binary: m.data.binary }); if (m.type === 'file-chunk') { const o = parts[m.data.path] = parts[m.data.path] || { p: [], n: m.data.n, b: m.data.binary }; o.p[m.data.i] = m.data.part; } }); Object.keys(parts).forEach(k => files.push({ path: k, content: parts[k].p.join(''), binary: parts[k].b })); return files; };
 (async () => {
   const d = get(await send({ type: 'discover' }), 'discover');
+  assert.equal(d.engine.sourceHash,require('../engines/fig-engine/ENGINE.json').filesHash, 'running engine matches the vendored source');
   assert.equal(d.counts.styles, 3, 'discover counts local styles'); assert.deepEqual(d.styleList.map(x => x.kind).sort(), ['effect', 'paint', 'text']); assert.equal(d.counts.components, null, 'discovery defers expensive component counts');
   const sel = { pageIds: ['p1'], collectionIds: ['c1'], categories: null, styles: true, icons: true, iconSvg: true, componentIds: [], componentHtml: false, refFrameIds: ['fr:1', 'fr:2', 'fr:3'], adherence: 7, depPolicy: 'auto_include', sections: {}, iconPack: 'Lucide Icons' };
   const dl = await send({ type: 'discover' });
@@ -80,7 +82,7 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.ok(fl.frames.some(f => f.id === 'mf:89'), 'the last frame of a deep section is found');
   assert.ok(!fl.frames.some(f => f.name === 'Home hero'), 'a nested frame is not offered as a reference');
   await send({ type: 'detect', sel });
-  const msgs = await send({ type: 'analyze', sel, ctx: { mode: 'auto' }, dd: {} });
+  const msgs = await send({ type: 'analyze', sel, ctx: { mode: 'auto', screens:{'fr:1':{intent:'Keep navigation visible.'}} }, dd: {} });
   assert.ok(!msgs.some(m => m.type === 'error'), 'no error: ' + JSON.stringify((msgs.find(m => m.type === 'error') || {}).data));
   const an = get(msgs, 'analysis'); console.log('summary:', JSON.stringify(an.summary));
   const refProgress = msgs.filter(m => m.type === 'progress' && /^Reference \d+\/\d+/.test(m.data.label || '')).map(m => ({ value: m.data.value, label: m.data.label }));
@@ -101,6 +103,7 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.ok(!gen.some(f => f.path === 'reference/index.html' || f.path === 'reference/icons.html' || f.path === 'reference/fonts.css'), 'no index, no icon sheet, no shared stylesheet in reference/');
   assert.match(home, /\.home \{[\s\S]*display: flex;[\s\S]*flex-direction: column;[\s\S]*gap: 16px;/); assert.match(home, /\.home__hero \{[\s\S]*linear-gradient\(180deg/); assert.match(home, /background: var\(--color-primary\);/);
   assert.match(home, /box-shadow: 0px 4px 12px/); assert.match(home, /--color-primary: #3F6FB5/, 'only the used variable is inlined'); assert.ok(!/--spacing-16/.test(home));
+  assert.match(home, /data-figma-id="i1"/, 'region evidence can be traced to the actual instance');
   assert.match(home, /<svg/); assert.match(home, /class="home__button" data-go="Settings\.html"/, 'the prototype link names the target frame file');
   assert.match(home, /data-component="Size=Medium" data-component-id="v:Size=Medium"/, 'component instances are marked so the frame links to components/*.html');
   assert.match(home, /data-component-family="Button" data-component-family-id="set:1"/, 'the Component Set identity travels with the instance');
@@ -128,6 +131,14 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.ok(!JSON.stringify(homePattern.structure).includes('home__'), 'generated classes are not part of the normalized pattern');
   const refIndex = JSON.parse(by('reference/index.json')), homeRef = refIndex.entries.find(e => e.id === 'fr:1');
   assert.equal(idx.references.index, 'reference/index.json');
+  assert.equal(homeRef.designEvidence.status,'observed');
+  assert.equal(homeRef.designEvidence.regions[0].style.display,'flex');
+  assert.ok(homeRef.designEvidence.regions.some(r=>r.destinationId==='fr:2'), 'interaction source is linked to the destination');
+  assert.ok(homeRef.designEvidence.regions.some(r=>r.familyId==='set:1'));
+  assert.equal(homeRef.intent.text, 'Keep navigation visible.');
+  const hover=homeRef.behavior.interactions.find(a=>a.nodeId==='i1');
+  assert.deepEqual([hover.trigger,hover.navigation,hover.transition,hover.durationSeconds,hover.easing],['ON_HOVER','OVERLAY','DISSOLVE',0.2,'EASE_IN']);
+  assert.equal(homeRef.behavior.interactions.filter(a=>a.navigation==='NAVIGATE').length,1);
   assert.equal(refIndex.stats.references, 3); assert.deepEqual(homeRef.componentIds, ['v:Size=Medium']); assert.equal(homeRef.components[0].instanceId, 'i1');
   assert.ok(homeRef.patterns.some(p => p.id === homePattern.id), 'reference entries point back to their observed pattern'); assert.deepEqual(homeRef.links, [{ destinationId: 'fr:2', status: 'resolved', file: 'reference/Settings.html' }]);
   assert.deepEqual(homeRef.modes, ['Light']); assert.equal(homeRef.extraction.evidenceLevel, 'figma-ir'); assert.deepEqual(homeRef.tags, []); assert.ok(homeRef.structureSummary.rootTags.length);
@@ -150,6 +161,22 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.deepEqual(manifest.stats.references, refIndex.stats, 'manifest and canonical reference index share link accounting');
   assert.equal(get(await send({ type: 'discover' }), 'discover').engine.id, 'fig-engine');
   assert.ok(get(await send({ type: 'discover' }), 'discover').engine.capabilities.includes('component'), 'engine exposes component export');
+  const withPng = {mode:'skip',screens:{'fr:1':{png:true}}};
+  const single = {...sel,refFrameIds:['fr:1'],strictRefs:false};
+  let capture;
+  frame.exportAsync = async options=>{capture=options;return png;};
+  await send({type:'analyze',sel:single,ctx:withPng,dd:{}});
+  let snapshot=collectFiles(await send({type:'generate',mode:'full',rejected:[],rejInf:[]}));
+  assert.equal(snapshot.find(f=>f.path==='visual/frame-1.png').content,Buffer.from(png).toString('base64'));
+  assert.equal(capture.constraint.value,1);
+  assert.equal(capture.useAbsoluteBounds,true);
+  frame.exportAsync = async ()=>{throw Error('PNG unavailable');};
+  await send({type:'analyze',sel:single,ctx:withPng,dd:{}});
+  snapshot=collectFiles(await send({type:'generate',mode:'full',rejected:[],rejInf:[]}));
+  assert.ok(snapshot.some(f=>f.path==='reference/Home.html'));
+  assert.ok(!snapshot.some(f=>f.path==='visual/frame-1.png'));
+  assert.match(snapshot.find(f=>f.path==='validation-report.json').content,/VISUAL_BASELINE_FAILED/);
+  frame.exportAsync = pngAt;
   const th = get(await send({ type: 'frame-thumb', id: 'fr:1' }), 'frame-thumb');
   assert.equal(th.id, 'fr:1'); assert.equal(th.size, 'card'); assert.ok(th.dataUrl.startsWith('data:image/png;base64,'), 'reference card preview is a PNG data URL shown only in the UI');
   assert.equal(get(await send({ type: 'frame-thumb', id: 'fr:1' }), 'frame-thumb').dataUrl, th.dataUrl, 'card preview is cached');
@@ -194,6 +221,31 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   assert.ok(JSON.parse(denied.get('agent/context.json')).unavailableTokens.some(t => t.figmaId === 'var:primary'));
   vars[0].valuesByMode.m1 = remote['remote:base'];
   await send({ type: 'detect', sel });
+  const linkedSelection = {...sel,componentScope:'references',strictRefs:true,refFrameIds:['fr:1'],icons:false,styleIds:null};
+  const analyzeWith = changes => send({type:'analyze',sel:{...linkedSelection,...changes},ctx:{mode:'skip'},dd:{},compact:true});
+  // Simulate a read-only host instance that cannot retain renderer extension fields.
+  Object.defineProperty(inst,'_resolvedMainComponent',{get:()=>undefined,configurable:true});
+  const scoped = get(await analyzeWith({}),'analysis');
+  assert.equal(scoped.summary.refs,1);
+  assert.equal(scoped.summary.components,1,'only the linked button family is included');
+  assert.equal(scoped.summary.styles,4,'all local styles plus the linked style');
+  assert.equal(scoped.metrics.pages.length,1);
+  assert.equal(scoped.metrics.pages[0].resolved,1);
+  const scopedFiles = collectFiles(await send({type:'generate',mode:'full',rejected:[],rejInf:[]}));
+  delete inst._resolvedMainComponent;
+  const scopedIndex = JSON.parse(scopedFiles.find(f=>f.path==='reference/index.json').content);
+  assert.deepEqual(scopedIndex.entries[0].familyIds,['set:1'],'preserve a verified binding when the host instance is read-only');
+  assert.match(scopedFiles.find(f=>f.path==='reference/Home.html').content,/data-component-id="v:Size=Medium"/);
+  assert.match(get(await analyzeWith({refEngine:'builtin'}),'error').message,/Fallback renderer/);
+  assert.match(get(await analyzeWith({componentScope:'selected',refFrameIds:['deleted']}),'error').message,/Required reference/);
+  const relaxed = await analyzeWith({strictRefs:false,componentScope:'selected',refFrameIds:['deleted','fr:1']});
+  assert.equal(get(relaxed,'analysis').summary.refs,1);
+  const partialPackage=collectFiles(await send({type:'generate',mode:'full',rejected:[],rejInf:[]}));
+  const readJson=file=>JSON.parse(partialPackage.find(f=>f.path===file).content);
+  assert.equal(readJson('manifest.json').capabilities.references.status,'partial');
+  assert.equal(readJson('manifest.json').renderer.sourceHash,d.engine.sourceHash);
+  assert.ok(readJson('agent/context.json').readiness.gaps.some(g=>g.includes('deleted')));
+  assert.ok(readJson('agent/context.json').references[0].fonts.length);
   const brokenVariant = mkVariant('State=Broken', 100, 40, { id: 'v:broken', variantProperties: { State: 'Broken' } });
   const brokenSet = { id: 'set:broken', type: 'COMPONENT_SET', name: 'Broken Set', description: '', width: 100, height: 40, children: [brokenVariant], findAll: () => [], boundVariables: {}, get componentPropertyDefinitions() { throw new Error('in get_componentPropertyDefinitions: Component set has existing errors'); } };
   brokenVariant.parent = brokenSet; brokenSet.parent = page; page.children.push(brokenSet); nodes['set:broken'] = brokenSet; nodes['v:broken'] = brokenVariant;

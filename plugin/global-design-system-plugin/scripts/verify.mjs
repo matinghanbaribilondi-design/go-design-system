@@ -113,6 +113,10 @@ export function verifyPackage(packageDir) {
   ['SKILL.md', 'design.md', 'tokens.css'].forEach(name => { if (!files.has(name)) findings.push(finding('VERIFY_REQUIRED_FILE', 'error', name, 'root', 'Required package file is missing.')); });
 
   const schemaFor = {
+    'assets/index.json': 'assets-index.schema.json',
+    'rules/index.json': 'rules-index.schema.json',
+    'rules/design-rules.json': 'design-rules.schema.json',
+    'metadata/decisions.json': 'decisions.schema.json',
     'agent/context.json': 'agent-context.schema.json',
     'manifest.json': 'manifest.schema.json',
     'metadata/token-map.json': 'token-map.schema.json',
@@ -174,6 +178,60 @@ export function verifyPackage(packageDir) {
     if (file.startsWith('components/') && (!shared || !css.includes('href="../components.css"'))) findings.push(finding('VERIFY_COMPONENT_STYLESHEET', 'error', file, 'head', 'Component preview requires both stylesheets.'));
   });
   const manifest = parsed['manifest.json'], tokenMap = parsed['metadata/token-map.json'], index = parsed['components/index.json'], referenceIndex = parsed['reference/index.json'], report = parsed['validation-report.json'], metadata = parsed['metadata.json'];
+  const catalog=parsed['assets/index.json'], pointer=manifest?.dependencies?.assetIndex;
+  const assetError=msg=>findings.push(finding('VERIFY_ASSET_CATALOG','error','assets/index.json','inventory',msg));
+  if (pointer && (!catalog || pointer.path!=='assets/index.json' || pointer.fonts!==catalog.fonts?.length || pointer.assets!==catalog.assets?.length))
+    assetError('Manifest inventory differs from asset catalog.');
+  if (catalog && !findings.some(f=>f.file==='assets/index.json' && f.code==='VERIFY_SCHEMA_INVALID')) {
+    const declared=new Set(), ids=new Set();
+    const rows=new Map((manifest?.outputs?.files || []).filter(f=>f.binary).map(f=>[f.path,f]));
+    for (const row of [...catalog.fonts,...catalog.assets]) {
+      if (ids.has(row.id)) assetError('Duplicate asset ID '+row.id);
+      ids.add(row.id);
+      if (row.status && row.status!=='bundled') {
+        if (row.path!==null || row.fingerprint!==null) assetError('External font claims a bundled file.');
+        continue;
+      }
+      if (!row.path || !files.has(row.path) || declared.has(row.path) || files.get(row.path)!==null) {
+        assetError('Missing or duplicate binary '+row.path);continue;
+      }
+      declared.add(row.path);
+      const expected=manifest ? rows.get(row.path)?.fingerprint : contentFingerprint(fs.readFileSync(path.join(root,row.path)).toString('base64'));
+      if (!expected || expected!==row.fingerprint) assetError('Invalid asset fingerprint for '+row.path);
+      if (row.status==='bundled' && (row.license.status!=='user-attested' || !row.license.evidence ||
+          (manifest && !manifest.dependencies?.bundledFonts?.some(f=>f.path===row.path && f.family===row.name && f.min===row.min && f.max===row.max))))
+        assetError('Unconfirmed or inconsistent bundled font '+row.name);
+    }
+    for(const file of rows.keys()) if (!declared.has(file)) assetError('Unindexed binary '+file);
+  }
+  const registry = parsed['rules/index.json'], ruleFile = parsed['rules/design-rules.json'], ledger = parsed['metadata/decisions.json'];
+  if (registry || ruleFile || ledger || /^2\.(?:[1-9]\d*)\./.test(manifest?.generatorVersion)) {
+    const bad = message => findings.push(finding('VERIFY_RULE_TRACE', 'error', 'metadata/decisions.json', 'rules', message));
+    if (!registry || !ruleFile || !ledger) bad('Incomplete design rule files.');
+    else if (!findings.some(f => f.code === 'VERIFY_SCHEMA_INVALID')) {
+      const byId = new Map(ruleFile.rules.map(r=>[r.id,r]));
+      const frames = new Map((referenceIndex?.entries || []).map(r=>[r.id,r]));
+      const observed = new Map((referenceIndex?.entries || []).map(r=>[r.id,new Map((r.designEvidence?.regions || []).map(n=>[n.nodeId,n]))]));
+      const sources = new Map(ledger.evidence.map(e=>[e.id,e]));
+      if (byId.size !== ruleFile.rules.length || !equalJson([...byId.keys()],registry.ruleIds)) bad('Incorrect rule inventory.');
+      const proposals = new Map(ledger.proposals.map(p=>[p.subjectIds[0],p]));
+      if (proposals.size !== byId.size || ledger.proposals.length !== byId.size) bad('Incorrect proposal count.');
+      for (const rule of byId.values()) {
+        const proposal = proposals.get(rule.id);
+        if (!proposal || proposal.proposedValue !== rule.token || !equalJson(proposal.evidenceIds,rule.evidenceIds) || !rule.evidenceIds.length || !canonical.has(rule.token)) bad('Unverified proposal for '+rule.id);
+        for (const id of rule.evidenceIds) {
+          const e = sources.get(id), node = e && observed.get(e.sourceId)?.get(e.location.nodeId);
+          const frame = e && frames.get(e.sourceId), scope = rule.applicability;
+          if (!node || frame.designEvidence.status !== 'observed' || e.location.screenId !== frame.id ||
+              scope.page !== frame.page || scope.width !== frame.width || scope.rtl !== frame.rtl ||
+              (node.variantId || null) !== scope.variantId || node.role !== scope.role || String(node.style[rule.applicability.property]).replace(/\s/g,'') !== 'var('+rule.token+')') bad('Invalid evidence '+id);
+        }
+      }
+      for (const c of ledger.conflicts) {
+        if (c.subjectIds.length < 2 || !equalJson(c.subjectIds.map(id=>byId.get(id)?.token),c.sourceValues)) bad('Invalid conflict '+c.id);
+      }
+    }
+  }
   if (manifest && manifest.validation && manifest.validation.errorCount > 0) findings.push(finding('VERIFY_PACKAGE_BLOCKED', 'error', 'manifest.json', 'validation', 'The exported manifest reports ' + manifest.validation.errorCount + ' source/package errors. Resolve the affected design evidence before claiming compliance.'));
   const context = parsed['agent/context.json'];
   if (context) {
@@ -204,6 +262,60 @@ export function verifyPackage(packageDir) {
     }
   }
   if (referenceIndex) {
+    if (!findings.some(f => f.file === 'reference/index.json' && f.code === 'VERIFY_SCHEMA_INVALID')) {
+    const evidence = new Map(), invalid = detail => findings.push(finding('VERIFY_DESIGN_EVIDENCE', 'error', 'reference/index.json', 'designEvidence', detail));
+    for (const screen of referenceIndex.entries) {
+      if (!screen.designEvidence) continue; // compatible with v2.0
+      const nodes = new Map();
+      for (const row of screen.designEvidence.regions) {
+        if (!row.nodeId || nodes.has(row.nodeId) || (row.parentId && !nodes.has(row.parentId))) invalid('Invalid node or parent in ' + screen.id);
+        if (row.destinationId && !screen.links.some(link => link.destinationId === row.destinationId)) invalid('Unknown prototype edge on ' + row.nodeId);
+        nodes.set(row.nodeId, row);
+      }
+      evidence.set(screen.id, { screen, nodes });
+    }
+    for (const {screen} of evidence.values()) {
+      if (screen.intent && (screen.intent.source!=='designer' || typeof screen.intent.text!=='string' || !screen.intent.text.trim() || screen.intent.text.length>800)) invalid('Invalid intent on '+screen.id);
+      if (screen.baseline && (!files.has(screen.baseline) || !manifest?.dependencies?.bundledAssets?.some(a=>a.kind==='visual-baseline' && a.path===screen.baseline))) invalid('Missing visual baseline on '+screen.id);
+      const pair=screen.viewportComparison;
+      if (pair) {
+        const peer=evidence.get(pair.to?.screenId)?.screen;
+        const matches=(p,r)=>p && r && p.screenId===r.id && p.width===r.width && p.height===r.height && p.rtl===r.rtl;
+        if (pair.source!=='designer-pair' || !matches(pair.from,screen) || !matches(pair.to,peer) || screen.width===peer.width || !Array.isArray(pair.changes)) invalid('Invalid viewport pair on '+screen.id);
+        else for (const diff of pair.changes) {
+          const a=evidence.get(screen.id).nodes.get(diff?.fromNode), b=evidence.get(peer.id).nodes.get(diff?.toNode);
+          if (!a || !b || a.role!==diff.role || b.role!==diff.role || !Object.keys(diff.fields || {}).length) { invalid('Invalid viewport region on '+screen.id); continue; }
+          for (const [key,values] of Object.entries(diff.fields)) {
+            const value=n=>n.style?.[key] ?? n.layout?.[key];
+            if (!Array.isArray(values) || values.length!==2 || values[0]===values[1] || values[0]!==value(a) || values[1]!==value(b)) invalid('Unverified layout change on '+screen.id);
+          }
+        }
+      }
+      if (screen.behavior) {
+        const {interactions,omitted,unreadable}=screen.behavior;
+        if (!Array.isArray(interactions) || interactions.length>256 || ![omitted,unreadable].every(n=>Number.isInteger(n) && n>=0)) invalid('Invalid prototype summary on '+screen.id);
+        else for (const a of interactions) {
+          if (!a?.nodeId || !a.action || (a.targetFile ?? null)!==(evidence.get(a.destinationId)?.screen.file ?? null) ||
+              ![a.delaySeconds,a.durationSeconds].every(n=>n==null || (Number.isFinite(n) && n>=0))) invalid('Invalid prototype action on '+screen.id);
+        }
+      }
+    }
+    for (const d of referenceIndex.designDecisions || []) {
+      const ids = new Set(), tokens = new Set();
+      for (const choice of d.choices) {
+        tokens.add(choice.token);
+        if (!canonical.has(choice.token) || !choice.evidence.length) invalid('Missing token or evidence for ' + choice.token);
+        for (const ref of choice.evidence) {
+          const item = evidence.get(ref.screenId), row = item?.nodes.get(ref.nodeId);
+          ids.add(ref.screenId);
+          if (!row || item.screen.designEvidence.status !== "observed" || row.role !== d.scope.role || (row.variantId || null) !== d.scope.variantId ||
+              item.screen.page !== d.scope.page || item.screen.width !== d.scope.width || item.screen.rtl !== d.scope.rtl ||
+              String(row.style[d.scope.property]).replace(/\s/g,'') !== 'var(' + choice.token + ')') invalid('Unsubstantiated design choice on ' + ref.screenId + '/' + ref.nodeId);
+        }
+      }
+      if (ids.size < 2 || tokens.size !== d.choices.length || d.status !== (tokens.size === 1 ? 'proposed' : 'conflict')) invalid('Incorrect scope or status for a design decision.');
+    }
+    }
     if (manifest && manifest.inventory.references !== referenceIndex.entries.length) findings.push(finding('VERIFY_REFERENCE_COUNT', 'error', 'reference/index.json', 'entries', 'Manifest reference count differs from the Reference Index.'));
     referenceIndex.entries.forEach(e => {
       if (!files.has(e.file)) findings.push(finding('VERIFY_REFERENCE_FILE', 'error', 'reference/index.json', 'entries.' + e.id, 'Reference HTML is missing: ' + e.file));
@@ -226,12 +338,23 @@ export function verifyPackage(packageDir) {
     if (manifest.source.fileKeyStatus === 'available' ? !manifest.source.fileKey : !!manifest.source.fileKey) findings.push(finding('VERIFY_SOURCE_ID', 'error', 'manifest.json', 'source', 'source.fileKey and source.fileKeyStatus disagree.'));
     if (metadata && metadata.generatorVersion !== manifest.generatorVersion) findings.push(finding('VERIFY_GENERATOR_VERSION', 'error', 'manifest.json', 'generatorVersion', 'Manifest and metadata generator versions differ.'));
     (manifest.dependencies && manifest.dependencies.bundledAssets || []).forEach(asset => { if (!files.has(asset.path)) findings.push(finding('VERIFY_MANIFEST_ASSET', 'error', 'manifest.json', 'dependencies.bundledAssets', 'Bundled asset is missing: ' + asset.path)); });
+    for (const font of manifest.dependencies?.bundledFonts || []) {
+      if (!files.has(font.path) || !font.family || font.format!=='woff2' || font.redistribution!=='user-attested' ||
+          !Number.isInteger(font.min) || !Number.isInteger(font.max) || font.max<font.min || font.min<1 || font.max>1000 ||
+          !files.get('tokens.css')?.includes('url("'+font.path+'")'))
+        findings.push(finding('VERIFY_MANIFEST_ASSET','error','manifest.json','dependencies.bundledFonts','Missing or invalid bundled font declaration.'));
+    }
     if (manifest.outputs && Array.isArray(manifest.outputs.files)) {
       const listed = new Map(manifest.outputs.files.map(file => [file.path, file])), excluded = new Set((manifest.outputs.excluded || []).map(file => file.path));
       manifest.outputs.files.forEach(file => {
         if (!files.has(file.path)) { findings.push(finding('VERIFY_OUTPUT_MISSING', 'error', 'manifest.json', 'outputs.files.' + file.path, 'Fingerprinted output is missing: ' + file.path)); return; }
         const content = files.get(file.path);
-        if (file.binary) return;
+        if (file.binary) {
+          const data=fs.readFileSync(path.join(root,file.path)).toString('base64');
+          if (data.length!==file.length || contentFingerprint(data)!==file.fingerprint)
+            findings.push(finding('VERIFY_BINARY_CHANGED','error',file.path,'bytes','Binary payload differs from the export.'));
+          return;
+        }
         if (typeof content !== 'string' || content.length !== file.length || contentFingerprint(content) !== file.fingerprint) findings.push(finding('VERIFY_OUTPUT_FINGERPRINT', 'error', 'manifest.json', 'outputs.files.' + file.path, 'Output content does not match its recorded fingerprint.'));
       });
       files.forEach((_, file) => { if (!listed.has(file) && !excluded.has(file)) findings.push(finding('VERIFY_UNEXPECTED_FILE', 'warning', file, 'root', 'File is not declared in manifest.outputs.')); });
@@ -351,17 +474,38 @@ export function verifyUI(uiDir, packageDir, options = {}) {
     }
     if (/\.html?$/i.test(file)) {
       state.html++;
+      // The package is a registry, not a web server. A stylesheet in another
+      // directory cannot satisfy a relative URL in the delivered UI.
+      const linked = new Set();
+      const visitStyle = (from, href) => {
+        const target = resolveLocal(from,href);
+        if (!target?.path || linked.has(target.path)) return;
+        const css = uiFiles.get(target.path);
+        if (typeof css !== 'string') {
+          add('UI_STYLESHEET_MISSING',file,from,'Missing local stylesheet ' + target.path + ' in the rendered UI.');
+          return;
+        }
+        linked.add(target.path);
+        visitImports(target.path,css);
+      };
+      const visitImports = (from,css) => {
+        for (const match of css.replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/gi)) visitStyle(from,match[1]);
+      };
+      const beforeMarkers = state.componentMarkers;
       [...content.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].forEach(m => {
         const body = m[1], base = m.index + m[0].indexOf(body);
         if ((body.match(/\{/g) || []).length !== (body.match(/\}/g) || []).length) add('UI_CSS_MALFORMED', file, lineAt(content, m.index), 'Inline style block has unbalanced braces.');
+        if (state.strict) visitImports(file,body);
         scanCssDeclarations(body, file, base, state, add);
       });
       const tags = /<([a-zA-Z][\w:-]*)([^>]*)>/g;
       let tag;
-      while ((tag = tags.exec(content))) {
+      const markup = content.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>/gi, x=>' '.repeat(x.length));
+      while ((tag = tags.exec(markup))) {
         const attrs = {};
         const ar = /([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
         let a; while ((a = ar.exec(tag[2]))) attrs[a[1].toLowerCase()] = a[2] === undefined ? (a[3] === undefined ? a[4] : a[3]) : a[2];
+        if (state.strict && tag[1].toLowerCase()==='link' && /(^|\s)stylesheet(\s|$)/i.test(attrs.rel || '') && attrs.href && !('disabled' in attrs)) visitStyle(file,attrs.href);
         if (attrs.style) scanCssDeclarations('{' + attrs.style + '}', file, tag.index, state, add);
         ['src', 'href', 'poster'].forEach(name => { if (attrs[name] && !attrs[name].startsWith('#')) verifyUiAssets(attrs[name], file, state, add, name); });
         ['fill', 'stroke', 'color', 'stop-color', 'flood-color', 'lighting-color'].forEach(name => { const value = attrs[name]; if (value && !/^(?:none|currentcolor|transparent|inherit|initial|unset)$/i.test(value) && COLOR_LITERAL.test(value.replace(/url\([^)]*\)/gi, ' '))) add('UI_LITERAL_COLOR', file, lineAt(content, tag.index), 'Literal color in the ' + name + ' attribute. Use var(--token) or currentColor.'); });
@@ -385,6 +529,16 @@ export function verifyUI(uiDir, packageDir, options = {}) {
           }
         }
       }
+      if (state.strict) {
+        const loaded = new Set([...linked].map(p=>uiFiles.get(p).replace(/\r\n/g,'\n').trim()));
+        const hasComponents = state.componentMarkers > beforeMarkers;
+        const depends = hasComponents || /var\(\s*--/.test(markup) || [...loaded].some(css=>/var\(\s*--/.test(css));
+        for (const p of ['tokens.css','components.css']) {
+          const original = packageFiles.get(p);
+          if ((p==='tokens.css' ? depends : hasComponents) && original && !loaded.has(original.replace(/\r\n/g,'\n').trim()))
+            add('UI_STYLESHEET_UNLINKED',file,'head','Link the unchanged '+p+' in this HTML document or import it from a linked stylesheet.');
+        }
+      }
     }
   });
 
@@ -403,7 +557,7 @@ export function verifyUI(uiDir, packageDir, options = {}) {
 }
 
 // Read exported data only. Keep the answer focused on one task, even in a large library.
-export function lookup(root, query) {
+export function lookup(root, query, screenId = null) {
   const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   const catalog = read('agent/context.json');
   const normalize = value => String(value || '').normalize('NFKC').toLowerCase()
@@ -418,12 +572,20 @@ export function lookup(root, query) {
   function add(kind, item, score) {
     if (score) candidates.push({ kind, item, score });
   }
-  for (const r of catalog.references) add('screen', r, rank(r.id, r.name, r.file, r.page, ...r.vars));
-  for (const f of catalog.components) {
+  const role = new Map([['سایدبار','sidebar'],['ساید بار','sidebar'],['منوی کناری','sidebar'],['هدر','header'],['سربرگ','header'],['ناوبری','navigation'],['جدول','table'],['کارت','card'],['دکمه','button'],['مودال','dialog'],['عنوان','title']]).get(q) || q;
+  const pinned = screenId !== null;
+  if (pinned && !catalog.references.some(r=>r.id === screenId)) throw Error('Unknown screen ID: ' + screenId);
+  const isRole = catalog.references.some(r=>(r.regionRoles || []).includes(role));
+  for (const r of catalog.references) {
+    if (pinned && r.id !== screenId) continue;
+    const score = Math.max(rank(r.id,r.name) * 2, rank(r.file,r.page), r.vars.some(v => normalize(v).includes(q)) ? 1 : 0, (r.regionRoles || []).includes(role) ? 2 : 0);
+    add('screen', r, pinned ? 5 : normalize(r.id) === q ? 4 : score);
+  }
+  if (!pinned) for (const f of catalog.components) {
     const familyScore = rank(f.id, f.name);
     for (const v of f.variants) add('variant', { familyId: f.id, family: f.name, ...v }, Math.max(familyScore, rank(v.id, v.name, v.file)));
   }
-  if (catalog.detailIndexes.tokenMap) {
+  if (!pinned && catalog.detailIndexes.tokenMap) {
     for (const t of read('metadata/token-map.json').tokens) {
       add('token', { id: t.id, name: t.name, cssVar: t.cssVar, emitted: t.cssEmitted }, rank(t.id, t.name, t.cssVar));
     }
@@ -431,14 +593,35 @@ export function lookup(root, query) {
   candidates.sort((a, b) => b.score - a.score || Number(b.kind === 'token') - Number(a.kind === 'token'));
   const matches = candidates.slice(0, 8).map(({ kind, item }) => ({ kind, ...item }));
   const screens = new Set(matches.filter(m => m.kind === 'screen').map(m => m.id));
-  const bindings = [];
+  const bindings = [], designEvidence = [], designDecisions = [];
   if (screens.size && catalog.detailIndexes.references) {
     const variants = new Map();
     for (const f of catalog.components) for (const v of f.variants) variants.set(v.id, v);
-    for (const r of read('reference/index.json').entries) {
+    const index = read('reference/index.json');
+    for (const d of index.designDecisions || []) {
+      if (isRole && d.scope.role !== role) continue;
+      if (d.choices.some(c => c.evidence.some(e => screens.has(e.screenId)))) designDecisions.push(d);
+    }
+    const anchors = ['screen','sidebar','header','navigation','main','dialog','footer'];
+    for (const r of index.entries) {
       if (!screens.has(r.id)) continue;
+      const focused = new Set();
+      if (r.designEvidence) {
+        const rows = r.designEvidence.regions;
+        const priority = rows.filter(row => row.role === role || normalize(row.nodeId) === q || normalize(row.className) === q || Object.values(row.style).some(v => v.includes(q)));
+        const shell = anchors.map(key=>rows.find(row=>row.role===key)).filter(Boolean);
+        const regions = (pinned ? priority : [...new Set([...priority,...shell,...rows])]).slice(0,12);
+        for (const n of regions) focused.add(n.nodeId);
+        const actions = (r.behavior?.interactions || []).filter(a=>!pinned || focused.has(a.nodeId));
+        designEvidence.push({ screenId:r.id, file:r.file, status:r.designEvidence.status, regions,
+          intent:r.intent, viewportComparison:r.viewportComparison, baseline:r.baseline,
+          behavior:r.behavior ? {interactions:actions.slice(0,24), unreadable:r.behavior.unreadable,
+            omitted:r.behavior.omitted+Math.max(0,actions.length-24)} : null,
+          omitted:r.designEvidence.omitted + rows.length - regions.length, links:r.links.slice(0,12), omittedLinks:Math.max(0,r.links.length-12) });
+      }
       const seen = new Set();
       for (const c of r.components) {
+        if (pinned && !focused.has(c.instanceId)) continue;
         const key = JSON.stringify([c.familyId, c.id, c.variantProperties]);
         if (seen.has(key)) continue;
         seen.add(key);
@@ -447,7 +630,19 @@ export function lookup(root, query) {
       }
     }
   }
-  return { readiness: catalog.readiness, total: candidates.length, matches, bindings: bindings.slice(0, 32), omittedBindings: Math.max(0, bindings.length - 32) };
+  const ruleMatches = [];
+  if (catalog.resources.includes('rules/design-rules.json')) {
+    for (const rule of read('rules/design-rules.json').rules) {
+      const scope = rule.applicability;
+      const visible = designEvidence.some(d => d.regions.some(n=>n.role===scope.role && (n.variantId || null)===scope.variantId)
+        && matches.some(m=>m.kind==='screen' && m.id===d.screenId && m.page===scope.page && m.width===scope.width && m.rtl===scope.rtl));
+      if ((!pinned && (rule.id===q || rule.token===q)) || (visible && (!isRole || scope.role===role))) ruleMatches.push(rule);
+    }
+  }
+  const focusCount = designEvidence.reduce((sum,d)=>sum+d.regions.length,0);
+  if (pinned && !focusCount) designDecisions.length=0;
+  const focus = pinned ? {screenId, query, found:focusCount>0, regionsReturned:focusCount} : undefined;
+  return { focus, rules:ruleMatches.slice(0,12), omittedRules:Math.max(0,ruleMatches.length-12), designEvidence, designDecisions:designDecisions.slice(0,12), omittedDecisions:Math.max(0,designDecisions.length-12), readiness: catalog.readiness, total: candidates.length, matches, bindings: bindings.slice(0, 32), omittedBindings: Math.max(0, bindings.length - 32) };
 }
 
 function main() {
@@ -458,7 +653,8 @@ function main() {
   try {
     if (first === 'lookup') {
       if (!args[1] || !args[2]) throw new Error('Usage: node scripts/verify.mjs lookup <package-dir> "<query>"');
-      console.log(JSON.stringify(lookup(args[1], args[2]), null, 2));
+      if (args.includes('--screen') && !flag('--screen')) throw Error('Provide an exact screen ID after --screen.');
+      console.log(JSON.stringify(lookup(args[1], args[2], flag('--screen')), null, 2));
       return;
     }
     if (first === 'ui') {

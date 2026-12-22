@@ -2,6 +2,7 @@
   "schemaVersion": "1.0.0",
   "status": "Observed",
   "role": "source-evidence-index",
+  "designDecisions": [],
   "cssMode": {
     "requested": "standalone",
     "resolved": "standalone",
@@ -80,6 +81,41 @@
           "file": "reference/Settings.html"
         }
       ],
+      "fonts": [
+        {
+          "family": "Inter",
+          "weights": [
+            400
+          ],
+          "source": "external-stylesheet"
+        }
+      ],
+      "designEvidence": {
+        "status": "observed",
+        "regions": [
+          {
+            "nodeId": "fr:1",
+            "parentId": null,
+            "siblingIndex": 0,
+            "role": "screen",
+            "roleSource": "root",
+            "className": null,
+            "style": {}
+          },
+          {
+            "nodeId": "i:1",
+            "parentId": "fr:1",
+            "siblingIndex": 0,
+            "role": "button",
+            "roleSource": "html-tag",
+            "className": null,
+            "style": {},
+            "familyId": "set:1",
+            "variantId": "v:medium"
+          }
+        ],
+        "omitted": 0
+      },
       "structureSummary": {
         "rootTags": [
           "div"
@@ -144,6 +180,41 @@
         "--color-primary"
       ],
       "links": [],
+      "fonts": [
+        {
+          "family": "Inter",
+          "weights": [
+            400
+          ],
+          "source": "external-stylesheet"
+        }
+      ],
+      "designEvidence": {
+        "status": "observed",
+        "regions": [
+          {
+            "nodeId": "fr:2",
+            "parentId": null,
+            "siblingIndex": 0,
+            "role": "screen",
+            "roleSource": "root",
+            "className": null,
+            "style": {}
+          },
+          {
+            "nodeId": "i:2",
+            "parentId": "fr:2",
+            "siblingIndex": 0,
+            "role": "button",
+            "roleSource": "html-tag",
+            "className": null,
+            "style": {},
+            "familyId": "set:1",
+            "variantId": "v:medium"
+          }
+        ],
+        "omitted": 0
+      },
       "structureSummary": {
         "rootTags": [
           "div"

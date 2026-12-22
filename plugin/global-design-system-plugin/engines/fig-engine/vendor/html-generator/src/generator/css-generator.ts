@@ -15,6 +15,7 @@ function layoutToCssDeclarations(layout: LayoutStyles, options: ConversionOption
   if (layout.flexDirection) decs.push(`flex-direction: ${layout.flexDirection};`);
   if (layout.flexWrap) decs.push(`flex-wrap: ${layout.flexWrap};`);
   if (layout.justifyContent) decs.push(`justify-content: ${layout.justifyContent};`);
+  if (layout.alignContent) decs.push(`align-content: ${layout.alignContent};`);
   if (layout.alignItems) decs.push(`align-items: ${layout.alignItems};`);
   if (layout.gridTemplateColumns) decs.push(`grid-template-columns: ${layout.gridTemplateColumns};`);
   if (layout.gridTemplateRows) decs.push(`grid-template-rows: ${layout.gridTemplateRows};`);
@@ -156,6 +157,43 @@ function typographyToCssDeclarations(typo?: TypographyStyles): string[] {
   return decs;
 }
 
+export function nodeCssDeclarations(node: IRNode, options: ConversionOptions): string[] {
+  const decs: string[] = [
+    ...layoutToCssDeclarations(node.layout, options),
+    ...visualToCssDeclarations(node.visual, node.layout.transform),
+    ...typographyToCssDeclarations(node.typography),
+  ];
+
+  if (node.tag === 'img' && !decs.some((d) => d.startsWith('object-fit:'))) {
+    decs.push(node.layout?.objectFit ? `object-fit: ${node.layout.objectFit};` : 'object-fit: cover;');
+  }
+
+  // A native control brings its own chrome: a white background, an inset
+  // border and platform appearance. The design's declarations above are
+  // the box, so the browser's are cleared.
+  if (node.tag === 'input' || node.tag === 'textarea') {
+    decs.push('appearance: none;', '-webkit-appearance: none;');
+  }
+
+  // A gradient ring is positioned against its host, so the host has to be a
+  // containing block. `relative` changes nothing else: the element already
+  // sits where the layout put it.
+  const ring = node.visual.gradientBorder;
+  if (ring && !node.layout.position) {
+    decs.push('position: relative;');
+  }
+
+  // Add box-sizing border-box to all custom containers
+  if (
+    !options.includeReset &&
+    (node.layout.padding || node.visual.border) &&
+    !decs.some((d) => d.startsWith('box-sizing:'))
+  ) {
+    decs.unshift('box-sizing: border-box;');
+  }
+  return decs;
+}
+
 /**
  * A gradient stroke as a ring.
  *
@@ -202,7 +240,7 @@ export function generateFontFaceRules(options: ConversionOptions, forZip: boolea
   /** A family's weights all share one metric twin; registering it twice adds nothing. */
   const twinSeen = new Set<string>();
   for (const font of options.customFonts) {
-      const fontStyle = font.style.toLowerCase().includes('italic') ? 'italic' : 'normal';
+      const fontStyle = /italic|oblique/i.test(font.style) ? 'italic' : 'normal';
       const isVar =
         font.isVariable ||
         String(font.weight).includes(' ') ||
@@ -383,40 +421,8 @@ export function createCssBuilder(options: ConversionOptions, forZip: boolean = f
     if (!classNamesSeen.has(node.className)) {
       classNamesSeen.add(node.className);
 
-      // Generate declarations for current node
-      const decs: string[] = [
-        ...layoutToCssDeclarations(node.layout, options),
-        ...visualToCssDeclarations(node.visual, node.layout.transform),
-        ...typographyToCssDeclarations(node.typography),
-      ];
-
-      if (node.tag === 'img' && !decs.some((d) => d.startsWith('object-fit:'))) {
-        decs.push(node.layout?.objectFit ? `object-fit: ${node.layout.objectFit};` : 'object-fit: cover;');
-      }
-
-      // A native control brings its own chrome: a white background, an inset
-      // border and platform appearance. The design's declarations above are
-      // the box, so the browser's are cleared.
-      if (node.tag === 'input' || node.tag === 'textarea') {
-        decs.push('appearance: none;', '-webkit-appearance: none;');
-      }
-
-      // A gradient ring is positioned against its host, so the host has to be a
-      // containing block. `relative` changes nothing else: the element already
-      // sits where the layout put it.
+      const decs = nodeCssDeclarations(node, options);
       const ring = node.visual.gradientBorder;
-      if (ring && !node.layout.position) {
-        decs.push('position: relative;');
-      }
-
-      // Add box-sizing border-box to all custom containers
-      if (
-        !options.includeReset &&
-        (node.layout.padding || node.visual.border) &&
-        !decs.some((d) => d.startsWith('box-sizing:'))
-      ) {
-        decs.unshift('box-sizing: border-box;');
-      }
 
       if (decs.length > 0) {
         const formattedDecs = decs.map((d) => `  ${d}`).join('\n');

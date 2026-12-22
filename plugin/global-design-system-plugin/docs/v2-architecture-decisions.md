@@ -2,7 +2,7 @@
 
 تاریخ: 2026-10-28
 
-**به‌روزرسانی تأییدها:** D1 (Export یک‌طرفه)، D2 (شش سطح)، D3 (هر دو حالت CSS)، مسیر `reference/` در D4، D5 (Schema در پکیج توسعه) و D6 (خارج‌بودن `content.md` از default) تأیید و اعمال شدند. D7 همچنان Proposed است؛ پیشنهاد کامل آن در `docs/d7-font-asset-contract-proposal.md` قرار دارد.
+**به‌روزرسانی تأییدها:** D1 (Export یک‌طرفه)، D2 (شش سطح)، D3 (هر دو حالت CSS)، مسیر `reference/` در D4، D5 (Schema در پکیج توسعه) و D6 (خارج‌بودن `content.md` از default) تأیید و اعمال شدند. در D7 فهرست فنی و کنترل‌های آن پیاده‌سازی شده‌اند. سیاست حقوقی همچنان پیشنهادی است. جزئیات در `docs/d7-font-asset-contract-proposal.md` قرار دارد.
 
 ## وضعیت فعلی
 
@@ -14,7 +14,7 @@
 | D4 | مسیر Approved؛ ساختار ساده انتخاب شد | `reference/index.json` Canonical؛ بدون پوشه‌های خالی source/generated |
 | D5 | Approved | Schemaها در پکیج توسعه ماندند |
 | D6 | Approved | `content.md` از default خارج شد؛ Context در `design.md` |
-| D7 | Proposed | بدون فیلد عمومی مجوز تا تأیید |
+| D7 | Proposed | سیاست حقوقی در انتظار بررسی مستقل است. فهرست فنی و تأیید کاربر از نسخهٔ ۲٫۳ فعال‌اند. |
 | D8 | Approved | لایهٔ اجرایی Agent، کاتالوگ فشرده و Verify قابل‌حمل |
 
 بخش‌های زیر سابقه گزینه‌ها و اثرهای مهاجرت را نگه می‌دارند.
@@ -70,7 +70,7 @@
 ## D7. قرارداد Canonical فونت و Asset
 
 - **گزینه‌ها:** فایل مستقل `assets/index.json`؛ بخشی از Manifest؛ هر دو؛ فقط Metadata توسعه.
-- **وضعیت کد:** Manifest وابستگی‌های خارجی فونت/Component را در `dependencies.external`، Assetهای بسته‌بندی‌شده را در `dependencies.bundledAssets` و فهرست فونت‌های بسته‌بندی‌شده را در `dependencies.bundledFonts` (اجباری در Schema، فعلاً همیشه خالی) ثبت می‌کند. فیلد مجوز، وضعیت فونت سفارشی و Workflow دریافت مجاز فونت وجود ندارد. هیچ فایل فونتی بسته‌بندی نمی‌شود، و `fonts.css` جداگانه‌ای هم ساخته نمی‌شود: قواعد `@font-face` به‌صورت inline در همان Reference HTMLی که فونت سفارشی دارد نوشته می‌شوند.
+- در نسخهٔ ۲٫۳، فهرست assets/index.json شامل وزن‌ها، فایل‌ها، شناسه‌های استفاده و اثرانگشت‌هاست. Manifest برای سازگاری با خروجی قبلی، علاوه بر اشاره‌گر فهرست، آرایه‌های قبلی را حفظ می‌کند. تأیید کاربر با وضعیت user-attested ثبت می‌شود.
 - **پیامدها:** بسته‌بندی فونت بدون مجوز ریسک حقوقی دارد. Google Fonts وابستگی خارجی است و Custom Font باید `custom-missing` باشد تا کاربر فایل مجاز ارائه کند.
 - **اثر مهاجرت:** افزودن Schema، مسیر، وضعیت مجوز، Hash و قواعد Verify لازم است.
 - **پیشنهاد:** قرارداد افزودنی شامل `status` با مقادیر `google`، `custom-missing`، `unknown-license`، `bundled` و فیلدهای `source`، `path`، `license`، `fingerprint`. فقط فونت کاربر با مجوز تأییدشده بسته‌بندی شود. جزئیات در `docs/d7-font-asset-contract-proposal.md`.

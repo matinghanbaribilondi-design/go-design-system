@@ -77,6 +77,7 @@ function directControlLayout(source: LayoutStyles): LayoutStyles {
   delete layout.flexDirection;
   delete layout.justifyContent;
   delete layout.alignItems;
+  delete layout.alignContent;
   delete layout.flexWrap;
   delete layout.gap;
   delete layout.rowGap;

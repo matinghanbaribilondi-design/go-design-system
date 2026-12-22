@@ -27,6 +27,30 @@ Use the exported design system as the source of truth. Read its readiness report
 
 Use the compact `agent/context.json` catalog first. Start in `reference/index.json` for detailed evidence; filter `entries` by page, frame name, viewport, component/family ID, variant properties, token variable or pattern ID. Do not open every reference. Open only relevant HTML files. Preserve the observed shell and layout and follow resolved links. Links marked `unresolved-in-package` are missing evidence. If a detailed index is available, inspect only matching records and their exceptions.
 
+## Apply design evidence
+
+Look up a screen ID or region such as sidebar, header or card. Match page, viewport and direction first. Read designEvidence.regions in the corresponding reference/index.json entry.
+
+Find the region in the rendered HTML by data-figma-id or className. Inspect parent layout, sibling order and the matching CSS declarations. Keep the placement direction of each container separate from the text direction. An RTL page may deliberately use an LTR flex row. Verify at the exported dimensions before adapting to another viewport.
+
+When no reusable variant is linked, search components/index.json for a matching family and state. If none is confirmed, reuse the unchanged reference subtree with its styles and asset paths when appropriate. Disclose the missing binding. Never infer a variant ID from a similar label.
+
+If a baseline PNG is included, compare it with a 1× capture of your rendered UI at matching dimensions. Report dimensions and differing pixels separately from subjective quality. Do not claim a match without a render.
+
+Check assets/index.json for the exact weights, source IDs and files. Keep missing weights explicit. User attestation records a declaration only.
+
+Preserve relative paths in tokens.css, including assets/fonts when supplied. Only use the declared weight ranges. A user attestation is not independent verification of font rights.
+
+Use the screen fonts list to check required families and weights. After document.fonts.ready, inspect rendered fonts on a Persian label and a Latin identifier if present. A declared font or a loaded stylesheet alone does not prove glyph coverage. Report unavailable weights and visible substitutions.
+
+Trace parentId to the nearest recorded region. Inspect the source HTML for intervening wrappers and sibling order. Preserve the shell, direction, gaps, surface and typography. Confirm name-inference roles visually. For each familyId and variantId reuse its binding file.
+
+Use designDecisions only within the recorded scope. A proposed choice repeats across screens. A conflict requires checking each source screen and node. Prefer the selected reference, report exceptions and ask if no evidence resolves an important choice. Only use tokens defined in tokens.css. A literal in an observed style is evidence, never permission to invent a token.
+
+Use intent.text for designer context scoped to this screen. Keep the current task authoritative. Read behavior.interactions for source IDs, triggers, navigation, durations in seconds and targetFile. An overlay, hover or state change requires its own behavior. A null targetFile is no proof of a linked page. Leave unknown transitions unspecified and disclose omitted actions.
+
+Use viewportComparison only for the explicitly paired widths. Compare both screens and inspect layout sizing, wrapping and constraints. A missing region is not evidence that it hides at a breakpoint. If the task needs intermediate widths, test them and label any inferred breakpoint. Cite the chosen screen and node IDs in the delivery summary.
+
 ## Implementation checklist
 
 1. For a new page, start from the nearest existing screen. For an edit, keep the current shell and change only the requested region. For a fidelity repair, compare the rendered screen at the reference width before changing styles.
@@ -67,7 +91,7 @@ Before implementation, check package readiness. Before delivery, follow `AGENTS.
 
 - Button (component-set, 1 variant(s))
 
-## References
+## Reference anchors
 
-- Home → `reference/Home.html`
-- Settings → `reference/Settings.html`
+- `fr:1` · 390×844 · `reference/Home.html` · observed
+- `fr:2` · 1440×844 · `reference/Settings.html` · observed

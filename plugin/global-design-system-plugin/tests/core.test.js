@@ -400,7 +400,7 @@ t('reference: custom fonts are inlined in the frame file, kept out of the Google
   assert.match(a, /font-family: "Pinar-VF-FD"; src: local\("Pinar-VF-FD"\)/, 'the @font-face rule is inside the frame file');
   assert.ok(!f.some(x => x.path === 'reference/fonts.css'), 'no separate stylesheet');
   assert.ok(!/family=Pinar/.test(a), 'custom font never goes into the Google link'); assert.match(a, /family=Inter:wght@400/); assert.match(a, /<html lang="en" dir="rtl">/);
-  assert.match(a, /drop "Pinar-VF-FD\.woff2" into a fonts\/ folder/);
+  assert.doesNotMatch(a, /url\("fonts\//, 'missing fonts must not introduce broken asset links');
   assert.ok(!by('reference/B.html').includes('Pinar-VF-FD'), 'a frame without the custom font does not carry it');
   assert.equal(f.filter(x => x.path === 'reference/assets/x.png').length, 1, 'identical image stored once');
   const M2 = cssM(); M2.refEmbed = true; M2.refs = M.refs;

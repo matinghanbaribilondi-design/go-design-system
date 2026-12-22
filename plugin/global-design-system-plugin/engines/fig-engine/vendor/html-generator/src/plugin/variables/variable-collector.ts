@@ -1,5 +1,6 @@
 import { figmaColorToRgba, figmaColorToHex, formatUnit, tokenValueMatchesPaint } from '../converter/utils';
 import { ConversionOptions } from '../types/ir';
+import type { CollectionSnapshot, VariableSnapshot } from './varvar/types';
 import { exportToCSS } from './varvar/collectionToCSS';
 import { exportToTailwind } from './varvar/collectionToTailwind';
 import { exportToJSON } from './varvar/collectionToJSON';
@@ -87,7 +88,10 @@ export interface VariablesExportResult {
   effectStyles: Map<string, EffectStyleTokenSet>;
   /** `${collectionId}:${modeId}` -> the class VarVar emitted for that mode. */
   modeClasses: Map<string, string>;
-  resolveColor: (color: RGB, opacity?: number, boundVarId?: string | null, styleId?: string | null) => string;
+  /** Target collection → collections whose aliases must recompute when its mode changes. */
+  aliasDependents?: Map<string, Map<string, string>>;
+  resolveColor: (color: RGB, opacity?: number, boundVarId?: string | null, styleId?: string | null,
+    valueFor?: (token: ExportedToken) => string | null) => string;
   getCssVariablesBlock: () => string;
   getTailwindThemeBlock: () => string;
 }
@@ -109,6 +113,27 @@ export function normalizeColorKey(color: RGB, opacity: number = 1): string {
  */
 export function variableNameToCssVar(name: string): string {
   return toCssVar(name, true, '-');
+}
+
+// Different collections can contain the same variable name. Assign names
+// before emitting declarations or following aliases, reserving existing names
+// such as "Surface-2" even if that variable is visited later.
+function uniqueVariableNames(variables: VariableSnapshot[]): Map<string, string> {
+  const reserved = new Set(variables.map(v => variableNameToCssVar(v.name)));
+  const names = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const variable of variables) {
+    const base = variableNameToCssVar(variable.name);
+    let name = variable.name;
+    if (seen.has(base)) {
+      let suffix = 2;
+      do { name = variable.name + '-' + suffix++; } while (reserved.has(variableNameToCssVar(name)));
+      reserved.add(variableNameToCssVar(name));
+    }
+    seen.add(base);
+    names.set(variable.id, name);
+  }
+  return names;
 }
 
 /**
@@ -185,12 +210,13 @@ function formatVariableValue(
   value: VariableValue,
   resolvedType: VariableResolvedDataType,
   scopes: VariableScope[],
-  variablesById: Map<string, Variable>,
-  unitOptions: ReturnType<typeof toUnitOptions>
+  variablesById: Map<string, VariableSnapshot>,
+  unitOptions: ReturnType<typeof toUnitOptions>,
+  variableNames: ReadonlyMap<string, string>
 ): string {
   if (value && typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS') {
     const linked = variablesById.get(value.id);
-    return linked ? `var(${variableNameToCssVar(linked.name)})` : 'initial';
+    return linked ? `var(${variableNameToCssVar(variableNames.get(linked.id) ?? linked.name)})` : 'initial';
   }
   if (resolvedType === 'COLOR' && typeof value === 'object' && value !== null && 'r' in value) {
     const maybeAlpha = (value as { a?: unknown }).a;
@@ -218,11 +244,11 @@ function formatVariableValue(
  * is what the node actually paints).
  */
 function resolveAliasValue(
-  variable: Variable,
+  variable: VariableSnapshot,
   modeId: string,
-  variablesById: Map<string, Variable>,
+  variablesById: Map<string, VariableSnapshot>,
   depth = 0
-): { variable: Variable; value: VariableValue } | null {
+): { variable: VariableSnapshot; value: VariableValue } | null {
   const value = variable.valuesByMode[modeId];
   if (value === undefined || depth > 16) return null;
   if (value && typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS') {
@@ -233,12 +259,67 @@ function resolveAliasValue(
   return { variable, value };
 }
 
+/** A document-local reader can supply a snapshot without installing a global PluginAPI. */
+export interface LocalVariableSource {
+  variables: VariableSnapshot[];
+  collections: CollectionSnapshot[];
+  paintStyles: Pick<PaintStyle, 'id' | 'name' | 'paints'>[];
+  effectStyles: Pick<EffectStyle, 'id' | 'name' | 'effects'>[];
+  textStyles: Array<Pick<TextStyle,
+    'id' | 'name' | 'fontName' | 'fontSize' | 'lineHeight' | 'letterSpacing' | 'paragraphSpacing'
+  > & { boundVariables?: TextStyleTokenSet['boundVariables'] }>;
+  exportStylesheets(names: ReadonlyMap<string, string>): [css: string, tailwind: string];
+  /** Keep fixed styles independent of scoped declarations in an injected stylesheet. */
+  separateScopedStyleNames?: boolean;
+  json?: string;
+  js?: string;
+  csv?: string;
+}
+
 /**
  * Collects all local variables and styles from the Figma file and compiles them into CSS Custom Properties
  */
 export async function collectVariablesAndStyles(
-  options: ConversionOptions
+  options: ConversionOptions,
+  matchColorsByValue = true
 ): Promise<VariablesExportResult> {
+  const unit = options.useRem ? 'rem' : 'px';
+  const size = options.baseFontSize;
+  const api = typeof figma === 'undefined' ? undefined : figma;
+  const variableApi = api?.variables;
+  const variables = await variableApi?.getLocalVariablesAsync?.().catch(() => []) ?? [];
+  const names = uniqueVariableNames(variables);
+  const [css, tailwind, json, js, csv, collections] = variableApi ? await Promise.all([
+    exportToCSS(true, false, unit, size, false, names).catch(() => ''),
+    exportToTailwind(true, false, unit, size, false, names).catch(() => ''),
+    exportToJSON(unit, size, false, true).catch(() => []),
+    exportToJS(false).catch(() => ''),
+    exportToCSV(false).catch(() => ''),
+    variableApi.getLocalVariableCollectionsAsync?.().catch(() => []) ?? [],
+  ]) : ['', '', [], '', '', []] as const;
+
+  async function readStyles<T>(read: () => T[] | Promise<T[]> | undefined): Promise<T[]> {
+    try { return await read() ?? []; }
+    catch (error) { console.warn('Local style read failed:', error); return []; }
+  }
+  const [paintStyles, effectStyles, textStyles] = await Promise.all([
+    readStyles(() => api?.getLocalPaintStylesAsync?.() ?? api?.getLocalPaintStyles?.()),
+    readStyles(() => api?.getLocalEffectStylesAsync?.() ?? api?.getLocalEffectStyles?.()),
+    readStyles(() => api?.getLocalTextStylesAsync?.() ?? api?.getLocalTextStyles?.()),
+  ]);
+  return collectVariableSnapshot(options, matchColorsByValue, {
+    variables, collections: [...collections], paintStyles, effectStyles, textStyles,
+    exportStylesheets: () => [css, tailwind], json: json?.[0]?.content, js, csv,
+  }, names);
+}
+
+/** Build the same registry from either a decoded archive or Plugin API data. */
+export function collectVariableSnapshot(
+  options: ConversionOptions,
+  matchColorsByValue: boolean,
+  source: LocalVariableSource,
+  variableNames = uniqueVariableNames(source.variables),
+): VariablesExportResult {
   const tokens: ExportedToken[] = [];
   const tokensMap = new Map<string, ExportedToken>();
   const colorValueMap = new Map<string, ExportedToken>();
@@ -246,123 +327,112 @@ export async function collectVariablesAndStyles(
   const textStyles = new Map<string, TextStyleTokenSet>();
   const effectStyles = new Map<string, EffectStyleTokenSet>();
   const modeClasses = new Map<string, string>();
+  const aliasDependents = new Map<string, Map<string, string>>();
 
   let varvarCssRaw = '';
   let varvarTailwindRaw = '';
-  let varvarJsonRaw = '';
-  let varvarJsRaw = '';
-  let varvarCsvRaw = '';
-
-  const exportUnit = options.useRem ? 'rem' : 'px';
-  const rootFontSize = options.baseFontSize;
-  const unitOptions = toUnitOptions(exportUnit, rootFontSize);
-
-  // 1. Fetch Figma Variables using VarVar exporters
+  const varvarJsonRaw = source.json ?? '';
+  const varvarJsRaw = source.js ?? '';
+  const varvarCsvRaw = source.csv ?? '';
+  const unitOptions = toUnitOptions(options.useRem ? 'rem' : 'px', options.baseFontSize);
+  const { variables, collections } = source;
   try {
-    if (typeof figma.variables !== 'undefined' && typeof figma.variables.getLocalVariablesAsync === 'function') {
-      const [cssRes, twRes, jsonRes, jsRes, csvRes, variables, collections] = await Promise.all([
-        exportToCSS(true, false, exportUnit, rootFontSize).catch(() => ''),
-        exportToTailwind(true, false, exportUnit, rootFontSize).catch(() => ''),
-        exportToJSON(exportUnit, rootFontSize, false, true).catch(() => []),
-        exportToJS(false).catch(() => ''),
-        exportToCSV(false).catch(() => ''),
-        figma.variables.getLocalVariablesAsync().catch(() => []),
-        figma.variables.getLocalVariableCollectionsAsync().catch(() => []),
-      ]);
+    [varvarCssRaw, varvarTailwindRaw] = source.exportStylesheets(variableNames);
+    const variablesById = new Map<string, VariableSnapshot>(variables.map((v) => [v.id, v]));
+    const collectionsById = new Map<string, CollectionSnapshot>(collections.map((c) => [c.id, c]));
+    const parsedCss = parseVarVarCss(varvarCssRaw);
 
-      varvarCssRaw = cssRes || '';
-      varvarTailwindRaw = twRes || '';
-      varvarJsonRaw = jsonRes && jsonRes[0] ? jsonRes[0].content : '';
-      varvarJsRaw = jsRes || '';
-      varvarCsvRaw = csvRes || '';
+    for (const variable of variables) {
+      const collection = collectionsById.get(variable.variableCollectionId);
+      const collectionName = collection ? collection.name : 'Variables';
+      const modes = collection?.modes ?? [];
 
-      const variablesById = new Map<string, Variable>(variables.map((v) => [v.id, v]));
-      const collectionsById = new Map<string, VariableCollection>(collections.map((c) => [c.id, c]));
-      const parsedCss = parseVarVarCss(varvarCssRaw);
+      const defaultModeId =
+        collection?.defaultModeId ?? modes[0]?.modeId ?? Object.keys(variable.valuesByMode)[0];
+      if (!defaultModeId) continue;
+      const rawValue = variable.valuesByMode[defaultModeId];
+      if (rawValue === undefined) continue;
 
-      for (const variable of variables) {
-        const collection = collectionsById.get(variable.variableCollectionId);
-        const collectionName = collection ? collection.name : 'Variables';
-        const modes = collection?.modes ?? [];
+      const cssVarName = variableNameToCssVar(variableNames.get(variable.id) ?? variable.name);
+      const cssValue =
+        parsedCss.root.get(cssVarName) ??
+        formatVariableValue(
+          rawValue,
+          variable.resolvedType,
+          variable.scopes ?? [],
+          variablesById,
+          unitOptions, variableNames
+        );
 
-        const defaultModeId =
-          collection?.defaultModeId ?? modes[0]?.modeId ?? Object.keys(variable.valuesByMode)[0];
-        if (!defaultModeId) continue;
-        const rawValue = variable.valuesByMode[defaultModeId];
-        if (rawValue === undefined) continue;
-
-        const cssVarName = variableNameToCssVar(variable.name);
-        const cssValue =
-          parsedCss.root.get(cssVarName) ??
+      const modeValues: Record<string, string> = {};
+      for (const mode of modes) {
+        const modeValue = variable.valuesByMode[mode.modeId];
+        if (modeValue === undefined) continue;
+        const className = modeClassFor(collectionName, mode.name);
+        const isDefault = mode.modeId === defaultModeId;
+        const fromExporter = isDefault
+          ? parsedCss.root.get(cssVarName)
+          : parsedCss.modes.get(className)?.get(cssVarName);
+        modeValues[mode.modeId] =
+          fromExporter ??
           formatVariableValue(
-            rawValue,
+            modeValue,
             variable.resolvedType,
             variable.scopes ?? [],
             variablesById,
-            unitOptions
+            unitOptions, variableNames
           );
-
-        const modeValues: Record<string, string> = {};
-        for (const mode of modes) {
-          const modeValue = variable.valuesByMode[mode.modeId];
-          if (modeValue === undefined) continue;
-          const className = modeClassFor(collectionName, mode.name);
-          const isDefault = mode.modeId === defaultModeId;
-          const fromExporter = isDefault
-            ? parsedCss.root.get(cssVarName)
-            : parsedCss.modes.get(className)?.get(cssVarName);
-          modeValues[mode.modeId] =
-            fromExporter ??
-            formatVariableValue(
-              modeValue,
-              variable.resolvedType,
-              variable.scopes ?? [],
-              variablesById,
-              unitOptions
-            );
-          if (!isDefault) {
-            modeClasses.set(`${variable.variableCollectionId}:${mode.modeId}`, className);
+        const isAlias = typeof modeValue === 'object' && 'type' in modeValue && modeValue.type === 'VARIABLE_ALIAS';
+        if (isAlias) {
+          const target = variablesById.get(modeValue.id)?.variableCollectionId;
+          if (target && target !== variable.variableCollectionId) {
+            const dependents = aliasDependents.get(target) ?? new Map<string, string>();
+            dependents.set(variable.variableCollectionId, defaultModeId);
+            aliasDependents.set(target, dependents);
           }
         }
-        if (Object.keys(modeValues).length === 0) modeValues[defaultModeId] = cssValue;
-
-        let tokenType: ExportedToken['type'] = 'string';
-        if (variable.resolvedType === 'COLOR') tokenType = 'color';
-        else if (variable.resolvedType === 'FLOAT') tokenType = 'dimension';
-        else if (variable.resolvedType === 'BOOLEAN') tokenType = 'boolean';
-
-        const token: ExportedToken = {
-          id: variable.id,
-          name: variable.name,
-          cssVarName,
-          type: tokenType,
-          value: cssValue,
-          collectionName,
-          source: 'variable',
-          collectionId: variable.variableCollectionId,
-          defaultModeId,
-          modeValues,
-        };
-
-        tokens.push(token);
-        tokensMap.set(variable.id, token);
-
-        // Colour aliases are mapped by the colour they actually resolve to,
-        // not by their `var()` text, so a node without a binding can still
-        // land on the semantic token.
-        const resolved = resolveAliasValue(variable, defaultModeId, variablesById);
-        if (
-          variable.resolvedType === 'COLOR' &&
-          resolved &&
-          typeof resolved.value === 'object' &&
-          resolved.value !== null &&
-          'r' in resolved.value
-        ) {
-          const maybeAlpha = (resolved.value as { a?: unknown }).a;
-          const alpha = typeof maybeAlpha === 'number' ? maybeAlpha : 1;
-          const key = normalizeColorKey(resolved.value as RGB, alpha);
-          if (!colorValueMap.has(key)) colorValueMap.set(key, token);
+        if (modes.length > 1 || isAlias) {
+          modeClasses.set(`${variable.variableCollectionId}:${mode.modeId}`, className);
         }
+      }
+      if (Object.keys(modeValues).length === 0) modeValues[defaultModeId] = cssValue;
+
+      let tokenType: ExportedToken['type'] = 'string';
+      if (variable.resolvedType === 'COLOR') tokenType = 'color';
+      else if (variable.resolvedType === 'FLOAT') tokenType = 'dimension';
+      else if (variable.resolvedType === 'BOOLEAN') tokenType = 'boolean';
+
+      const token: ExportedToken = {
+        id: variable.id,
+        name: variable.name,
+        cssVarName,
+        type: tokenType,
+        value: cssValue,
+        collectionName,
+        source: 'variable',
+        collectionId: variable.variableCollectionId,
+        defaultModeId,
+        modeValues,
+      };
+
+      tokens.push(token);
+      tokensMap.set(variable.id, token);
+
+      // Colour aliases are mapped by the colour they actually resolve to,
+      // not by their `var()` text, so a node without a binding can still
+      // land on the semantic token.
+      const resolved = resolveAliasValue(variable, defaultModeId, variablesById);
+      if (
+        variable.resolvedType === 'COLOR' &&
+        resolved &&
+        typeof resolved.value === 'object' &&
+        resolved.value !== null &&
+        'r' in resolved.value
+      ) {
+        const maybeAlpha = (resolved.value as { a?: unknown }).a;
+        const alpha = typeof maybeAlpha === 'number' ? maybeAlpha : 1;
+        const key = normalizeColorKey(resolved.value as RGB, alpha);
+        if (!colorValueMap.has(key)) colorValueMap.set(key, token);
       }
     }
   } catch (err) {
@@ -371,9 +441,7 @@ export async function collectVariablesAndStyles(
 
   // 2. Fetch Paint Styles (Color Styles)
   try {
-    const paintStyles = typeof figma.getLocalPaintStylesAsync === 'function'
-      ? await figma.getLocalPaintStylesAsync()
-      : (figma.getLocalPaintStyles ? figma.getLocalPaintStyles() : []);
+    const paintStyles = source.paintStyles;
 
     for (const style of paintStyles) {
       if (!style.paints || style.paints.length === 0) continue;
@@ -406,9 +474,7 @@ export async function collectVariablesAndStyles(
 
   // 3. Fetch Effect Styles (Shadows & Blurs)
   try {
-    const effectStylesRaw = typeof figma.getLocalEffectStylesAsync === 'function'
-      ? await figma.getLocalEffectStylesAsync()
-      : (figma.getLocalEffectStyles ? figma.getLocalEffectStyles() : []);
+    const effectStylesRaw = source.effectStyles;
 
     for (const style of effectStylesRaw) {
       const baseSlug = variableNameToCssVar(style.name).replace(/^--/, '');
@@ -495,9 +561,7 @@ export async function collectVariablesAndStyles(
 
   // 4. Fetch Text Styles (Typography Tokens)
   try {
-    const textStylesRaw = typeof figma.getLocalTextStylesAsync === 'function'
-      ? await figma.getLocalTextStylesAsync()
-      : (figma.getLocalTextStyles ? figma.getLocalTextStyles() : []);
+    const textStylesRaw = source.textStyles;
 
     for (const style of textStylesRaw) {
       const baseSlug = variableNameToCssVar(style.name).replace(/^--/, '');
@@ -693,7 +757,8 @@ export async function collectVariablesAndStyles(
     color: RGB,
     opacity: number = 1,
     boundVarId?: string | null,
-    styleId?: string | null
+    styleId?: string | null,
+    valueFor: (token: ExportedToken) => string | null = token => resolveCssValue(token.value)
   ): string {
     // The node's own paint is the truth; an id is a naming hint. A binding
     // whose token no longer describes the paint (locally edited fill,
@@ -703,7 +768,7 @@ export async function collectVariablesAndStyles(
       if (!id) return null;
       const token = tokensMap.get(id);
       if (!token) return null;
-      const resolved = resolveCssValue(token.value);
+      const resolved = valueFor(token);
       if (!resolved || !tokenValueMatchesPaint(resolved, color, opacity)) return null;
       return `var(${token.cssVarName})`;
     };
@@ -713,9 +778,8 @@ export async function collectVariablesAndStyles(
 
     // 3. Matched in collected tokens
     const key = normalizeColorKey(color, opacity);
-    if (colorValueMap.has(key)) {
-      return `var(${colorValueMap.get(key)!.cssVarName})`;
-    }
+    const matched = matchColorsByValue && honestToken(colorValueMap.get(key)?.id);
+    if (matched) return matched;
 
     // 4. Matched in already synthesized document tokens
     if (syntheticTokens.has(key)) {
@@ -737,6 +801,9 @@ export async function collectVariablesAndStyles(
     }
 
     const cssVal = opacity < 1 ? figmaColorToRgba(color, opacity) : hex;
+    const baseName = varName;
+    for (let suffix = 2; definedValues.has(varName); suffix++) varName = baseName + '-' + suffix;
+    definedValues.set(varName, cssVal);
     const synthToken: ExportedToken = {
       id: `synth_${key}`,
       name: varName.replace('--', ''),
@@ -749,7 +816,7 @@ export async function collectVariablesAndStyles(
 
     syntheticTokens.set(key, synthToken);
     tokensMap.set(synthToken.id, synthToken);
-    colorValueMap.set(key, synthToken);
+    if (!colorValueMap.has(key)) colorValueMap.set(key, synthToken);
 
     return `var(${varName})`;
   }
@@ -856,10 +923,13 @@ export async function collectVariablesAndStyles(
    * a suffixed name; references follow it because they carry the token.
    */
   const definedValues = new Map<string, string>();
+  const scopedSourceNames = new Set<string>();
   for (const match of varvarCssRaw.matchAll(/(--[A-Za-z0-9_-]+)\s*:\s*([^;]+);/g)) {
     const name = match[1];
     const value = match[2]?.trim();
-    if (name && value !== undefined && !definedValues.has(name)) definedValues.set(name, value);
+    if (!name || value === undefined) continue;
+    if (!definedValues.has(name)) definedValues.set(name, value);
+    else if (source.separateScopedStyleNames && value !== definedValues.get(name)) scopedSourceNames.add(name);
   }
 
   const sameCssColor = (a: string, b: string): boolean => {
@@ -879,16 +949,22 @@ export async function collectVariablesAndStyles(
     }
   };
 
+  // An injected stylesheet can scope any of its properties (including a palette
+  // sidecar's overrides). Sharing a fixed style's name with a variable just
+  // because their root values match would repaint the style in that scope.
+  const canShare = (name: string, token: ExportedToken): boolean => {
+    const value = definedValues.get(name);
+    if (value === undefined) return false;
+    if (token.source !== 'variable' && scopedSourceNames.has(name)) return false;
+    return sameCssColor(value, token.value);
+  };
+
   for (const token of [...tokens, ...Array.from(syntheticTokens.values())]) {
-    const existing = definedValues.get(token.cssVarName);
-    if (existing !== undefined && sameCssColor(existing, token.value)) continue;
-    if (existing !== undefined) {
+    if (canShare(token.cssVarName, token)) continue;
+    if (definedValues.has(token.cssVarName)) {
       let n = 2;
-      while (
-        definedValues.has(`${token.cssVarName}-${n}`) &&
-        !sameCssColor(definedValues.get(`${token.cssVarName}-${n}`)!, token.value)
-      ) {
-        n += 1;
+      while (definedValues.has(`${token.cssVarName}-${n}`) && !canShare(`${token.cssVarName}-${n}`, token)) {
+        n++;
       }
       token.cssVarName = `${token.cssVarName}-${n}`;
     }
@@ -911,6 +987,7 @@ export async function collectVariablesAndStyles(
     textStyles,
     effectStyles,
     modeClasses,
+    aliasDependents,
     resolveColor,
     getCssVariablesBlock,
     getTailwindThemeBlock,

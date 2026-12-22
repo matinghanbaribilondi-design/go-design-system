@@ -89,12 +89,16 @@ export function evaluateTask(task, outputDir, packageDir, condition) {
   let usage = null, html = '', answer = '';
   if (!fs.existsSync(outputDir)) return { taskId: task.id, condition, status: 'blocked', findings: [{ code: 'BENCHMARK_MISSING_TASK_OUTPUT', severity: 'error', file: task.id, location: 'root', message: 'Task output directory is missing.' }], metrics: null };
   const tree = readTree(outputDir); html = Object.entries(tree).filter(([file]) => /\.html?$/i.test(file)).map(([, content]) => content).join('\n'); answer = Object.entries(tree).filter(([file]) => /answer\.md$/i.test(file)).map(([, content]) => content).join('\n');
-  const outputText = Object.values(tree).join('\n');
+  const outputText = Object.entries(tree).filter(([file])=>/\.(?:html?|css)$/i.test(file)).map(([,text])=>text).join('\n');
   try { usage = JSON.parse(fs.readFileSync(path.join(outputDir, 'usage.json'), 'utf8')); }
   catch (e) { findings.push({ code: 'BENCHMARK_USAGE_INVALID', severity: 'error', file: 'usage.json', location: 'root', message: 'Usage evidence is missing or invalid JSON: ' + e.message }); }
   const contextTokens = usage && Number.isFinite(usage.contextTokens) && usage.contextTokens >= 0 ? usage.contextTokens : null;
   if (!usage || contextTokens === null) findings.push({ code: 'BENCHMARK_CONTEXT_INVALID', severity: 'error', file: 'usage.json', location: 'contextTokens', message: 'A non-negative contextTokens value is required.' });
-  const retrieval = usage && Array.isArray(usage.retrievedEvidence) ? usage.retrievedEvidence : [];
+  const strings = a=>Array.isArray(a) && a.every(v=>typeof v==='string' && v.trim());
+  if (!strings(usage?.filesRead) || !strings(usage?.retrievedEvidence) ||
+      (condition==='no-package' && (usage.filesRead.length || usage.retrievedEvidence.length)))
+    findings.push({code:'BENCHMARK_TRACE_INVALID',severity:'error',file:'usage.json',location:'filesRead',message:'List package paths and evidence IDs as strings. Both must be empty for the baseline.'});
+  const retrieval = strings(usage?.retrievedEvidence) ? usage.retrievedEvidence : [];
   const invalidEvidence = retrieval.filter(value => evidenceStatus(value, evidence) === 'invalid');
   invalidEvidence.forEach(value => findings.push({ code: 'BENCHMARK_EVIDENCE_INVALID', severity: 'error', file: 'usage.json', location: 'retrievedEvidence', message: 'Retrieved evidence does not exist in the grading package: ' + value }));
   const retrieved = required.filter(requirement => requiredMatched(requirement, retrieval, evidence)).length;
@@ -131,12 +135,48 @@ export function evaluateRun(resultsDir) {
   const results = [], missing = [];
   spec.conditions.forEach(condition => spec.tasks.forEach(task => {
     const outputDir = path.join(resultsDir, condition.id, task.id);
-    if (!fs.existsSync(outputDir)) missing.push(condition.id + '/' + task.id); else results.push(evaluateTask(task, outputDir, gradingPackage, condition.id));
+    const key=condition.id+'/'+task.id;
+    if (!fs.existsSync(outputDir)) { missing.push(key); return; }
+    for (const file of ['usage.json','answer.md',...(task.kind==='ui'?['output.html']:[])]) {
+      const full=path.join(outputDir,file);
+      if (!fs.existsSync(full) || !fs.statSync(full).isFile() || !fs.readFileSync(full,'utf8').trim()) missing.push(key+'/'+file);
+    }
+    const result=evaluateTask(task,outputDir,gradingPackage,condition.id);
+    results.push(result);
+    if (result.findings.some(f=>['BENCHMARK_USAGE_INVALID','BENCHMARK_CONTEXT_INVALID','BENCHMARK_TRACE_INVALID'].includes(f.code))) missing.push(key+'/valid-usage');
   }));
   if (missing.length) return { schemaVersion: '1.0.0', status: 'blocked', reason: 'Benchmark artifacts are incomplete.', missing, spec, results };
   const humanFile = path.join(resultsDir, 'human-review.json'), modelFile = path.join(resultsDir, 'model-review.json');
   const human = fs.existsSync(humanFile) ? JSON.parse(fs.readFileSync(humanFile, 'utf8')) : null, model = fs.existsSync(modelFile) ? JSON.parse(fs.readFileSync(modelFile, 'utf8')) : null;
-  return { schemaVersion: '1.0.0', status: human ? 'complete' : 'partial', reason: human ? 'Automated and declared human evidence are present.' : 'Automated metrics are complete; required human visual reviews are missing.', spec, results, humanReview: human, modelAssistedReview: model };
+  const required = new Set(results.map(r=>r.condition+'/'+r.taskId));
+  const errors=[];
+  const nonempty = value=>typeof value==='string' && value.trim().length>0;
+  const score = n=>Number.isFinite(n) && n>=0 && n<=5;
+  if (!nonempty(run.model) || !nonempty(run.runId) || !Number.isFinite(Date.parse(run.createdAt))) errors.push('Incomplete run metadata');
+  const supplied=id=>run.conditions?.[id]?.providedPackage;
+  const packages=new Set();
+  if (supplied('no-package')!==null) errors.push('Baseline must not receive a package');
+  for (const id of ['current','updated']) {
+    const dir=nonempty(supplied(id)) ? path.resolve(resultsDir,supplied(id)) : null;
+    if (!dir || !fs.existsSync(path.join(dir,'tokens.css'))) errors.push('Missing package for '+id);
+    else packages.add(fs.realpathSync(dir));
+  }
+  if (packages.size!==2) errors.push('Use distinct current and updated package directories');
+  for (const review of Array.isArray(human?.reviews) ? human.reviews : []) {
+    const key=review?.condition+'/'+review?.taskId;
+    const task=spec.tasks.find(t=>t.id===review?.taskId);
+    if (!task || !required.has(key)) {errors.push('Unknown or duplicate review '+key);continue;}
+    if (!nonempty(review.reviewer) || !nonempty(review.timestamp) || !Number.isFinite(Date.parse(review.timestamp)) ||
+        !score(review.ruleCompliance) || !nonempty(review.notes) ||
+        (task.visualReferenceRequired && (!score(review.visualSimilarity) || !nonempty(review.reference)))) {
+      errors.push('Incomplete review '+key);continue;
+    }
+    required.delete(key);
+  }
+  for(const key of required) errors.push('Missing review '+key);
+  return { schemaVersion: '1.0.0', status: errors.length ? 'partial' : 'complete',
+    reason: errors.length ? 'Run metadata or human evidence is incomplete.' : 'All artifacts and declared human reviews are present.',
+    reviewIssues:errors, spec, results, humanReview: human, modelAssistedReview: model };
 }
 
 function summary(result) {

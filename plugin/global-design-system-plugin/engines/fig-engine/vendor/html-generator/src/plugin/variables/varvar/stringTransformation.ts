@@ -130,6 +130,7 @@ export const buildCollisionComment = (registry: Map<string, Set<string>>): strin
 export interface NameOptions {
     useCodeSyntaxName: boolean;
     rejectedCodeSyntax: Map<string, string>;
+    variableNames?: ReadonlyMap<string, string>;
 }
 
 /**

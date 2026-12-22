@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0.0",
+  "fonts": [
+    {
+      "id": "font:external:Inter",
+      "name": "Inter",
+      "status": "google",
+      "source": "design",
+      "path": null,
+      "weights": [
+        400,
+        700
+      ],
+      "usedBy": [
+        "fr:1",
+        "fr:2",
+        "style:Heading/H1"
+      ],
+      "license": {
+        "status": "unknown",
+        "spdx": null,
+        "evidence": null
+      },
+      "fingerprint": null
+    }
+  ],
+  "assets": []
+}

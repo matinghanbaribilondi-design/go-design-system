@@ -165,4 +165,4 @@ if (failures.length) {
   console.error(failures.map(f => 'FAIL ' + f).join('\n'));
   process.exit(1);
 }
-console.log('docs consistency tests passed: ' + coreTestCount + ' core tests, ' + goldenFiles + ' golden files, ' + agentFiles + ' ZIP files');
+console.log('docs consistency tests passed: ' + coreTestCount + ' core tests, ' + goldenFiles + ' golden files, ' + (generated.full.length + 2) + ' ZIP files');

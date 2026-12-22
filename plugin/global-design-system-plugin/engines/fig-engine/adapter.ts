@@ -10,7 +10,7 @@
  *   FigEngine.exportComponent(node, tokens, opts, classNames?) -> Promise<ComponentResult>
  *
  * The canonical runtime source is the Pixel-Perfect html-generator project at
- * C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator. Everything
+ * the sibling figma-ai/html-generator checkout. Everything
  * under ./vendor/html-generator is copied unchanged from its SceneNode -> IR ->
  * HTML/CSS pipeline. The legacy fig-engine repository is recorded only as
  * provenance and is not required at runtime. Refresh with
@@ -20,6 +20,8 @@
 import { convertNodeToIR } from './vendor/html-generator/src/plugin/converter/index.ts';
 import { figmaColorToHex, figmaColorToRgba } from './vendor/html-generator/src/plugin/converter/utils.ts';
 import { normalizeColorKey } from './vendor/html-generator/src/plugin/variables/variable-collector.ts';
+import { behaviorCollector, type LayoutFacts } from './behavior';
+import { readComponentMetadata } from './vendor/html-generator/src/plugin/converter/component-metadata.ts';
 import { generateHtml, hasRtlInTree } from './vendor/html-generator/src/generator/html-generator.ts';
 import { createCssBuilder } from './vendor/html-generator/src/generator/css-generator.ts';
 import type { ConversionOptions, IRNode } from './vendor/html-generator/src/plugin/types/ir.ts';
@@ -28,11 +30,12 @@ import type {
   VariablesExportResult,
 } from './vendor/html-generator/src/plugin/variables/variable-collector.ts';
 import type { TokenRegistry } from './vendor/html-generator/src/shared/token-resolver.ts';
-import meta from './ENGINE.json';
+import { id as rendererId, version as rendererVersion, filesHash } from './ENGINE.json';
 
 export const contract = 1;
-export const id: string = meta.id;
-export const version: string = meta.version;
+export const id: string = rendererId;
+export const version: string = rendererVersion;
+export const sourceHash = filesHash;
 export const capabilities: string[] = ['frame', 'component', 'markers', 'metadata'];
 
 /** Names of the host's CSS variables, so the HTML links to the same tokens as tokens.css. */
@@ -51,6 +54,7 @@ export interface ExportOptions {
   embedImages?: boolean;
   matchColorsByValue?: boolean;
   semanticTags?: boolean;
+  resolvedInstances?: ReadonlyMap<string, {instance: InstanceNode; master: ComponentNode}>;
   imageScale?: number | 'auto';
   /** Intrinsic responsive output (container queries). Off by default: pixel output matches Figma. */
   responsive?: boolean;
@@ -74,12 +78,17 @@ export interface FrameResult {
   files: Array<{ path: string; base64: string }>;
   /** The components this frame actually uses, with their variant, property and instance metadata. */
   components: ComponentUsage[];
-  /** Source-backed structure for deterministic pattern extraction; text, classes and styles are excluded. */
+  /** Source-backed structure for deterministic pattern extraction; text content and styles are excluded. */
   structure: FrameStructureNode;
+  behavior: ReturnType<ReturnType<typeof behaviorCollector>['summary']>;
   notes: string[];
 }
 
 export interface FrameStructureNode {
+  className?: string;
+  layout?: LayoutFacts;
+  layerName?: string;
+  destinationId?: string;
   id: string;
   tag: string;
   componentId?: string;
@@ -172,9 +181,14 @@ function usedComponents(root: IRNode): ComponentUsage[] {
   return Array.from(byId.values());
 }
 
-function frameStructure(n: IRNode): FrameStructureNode {
+function frameStructure(n: IRNode, destinations: Map<string, string>, layout: Map<string,LayoutFacts>): FrameStructureNode {
   const ref = n.componentRef as ComponentMeta | undefined;
-  const out: FrameStructureNode = { id: n.id, tag: n.tag, children: n.children.map(frameStructure) };
+  const out: FrameStructureNode = {
+    id: n.id, tag: n.tag, className: n.className,
+    layout: layout.get(n.id), children: n.children.map(child => frameStructure(child, destinations, layout)),
+  };
+  if (n.type !== 'TEXT') out.layerName = n.name;
+  if (destinations.has(n.className)) out.destinationId = destinations.get(n.className);
   if (ref) {
     out.componentId = ref.id;
     out.componentName = ref.name;
@@ -257,34 +271,9 @@ function indexIR(n: IRNode, byId: Map<string, string>, count: { nodes: number; a
   n.children.forEach((c) => indexIR(c, byId, count));
 }
 
-/** Prototype "navigate to" reactions -> data-go attributes (the host viewer turns them into links). */
-function addLinks(node: SceneNode, byId: Map<string, string>, gos: Map<string, string>) {
-  try {
-    const rx = (node as unknown as { reactions?: Array<{ actions?: Array<Record<string, unknown>>; action?: Record<string, unknown> }> })
-      .reactions || [];
-    rx.forEach((r) =>
-      (r.actions || (r.action ? [r.action] : [])).forEach((a) => {
-        if (
-          a &&
-          a['type'] === 'NODE' &&
-          typeof a['destinationId'] === 'string' &&
-          a['navigation'] !== 'OVERLAY' &&
-          a['navigation'] !== 'SWAP'
-        ) {
-          const cls = byId.get(node.id);
-          if (cls) gos.set(cls, a['destinationId'] as string);
-        }
-      })
-    );
-  } catch {
-    /* ignore */
-  }
-  if ('children' in node && Array.isArray((node as unknown as { children: SceneNode[] }).children)) {
-    (node as unknown as { children: SceneNode[] }).children.forEach((c) => addLinks(c, byId, gos));
-  }
-}
-
-function collectFonts(node: SceneNode, fonts: Record<string, Set<number>>) {
+function collectFonts(node: SceneNode, fonts: Record<string, Set<number>>, links?: ReturnType<typeof behaviorCollector>) {
+  if (node.visible === false) return;
+  if (links) links.visit(node);
   if (node.type === 'TEXT') {
     const t = node as TextNode;
     try {
@@ -297,9 +286,7 @@ function collectFonts(node: SceneNode, fonts: Record<string, Set<number>>) {
       if (fn && fn.family) (fonts[fn.family] = fonts[fn.family] || new Set()).add(400);
     }
   }
-  if ('children' in node && Array.isArray((node as unknown as { children: SceneNode[] }).children)) {
-    (node as unknown as { children: SceneNode[] }).children.forEach((c) => collectFonts(c, fonts));
-  }
+  if ('children' in node) node.children.forEach(c => collectFonts(c, fonts, links));
 }
 
 function hashStr(s: string): string {
@@ -325,9 +312,9 @@ function varsOf(css: string): string[] {
   return Array.from(new Set((css.match(/var\((--[\w-]+)/g) || []).map((m) => m.slice(4))));
 }
 
-function fontsOf(node: SceneNode, rtl: boolean): Record<string, number[]> {
+function fontsOf(node: SceneNode, rtl: boolean, links?: ReturnType<typeof behaviorCollector>): Record<string, number[]> {
   const fs: Record<string, Set<number>> = {};
-  collectFonts(node, fs);
+  collectFonts(node, fs, links);
   if (rtl) (fs['Vazirmatn'] = fs['Vazirmatn'] || new Set()).add(400).add(700);
   const fonts: Record<string, number[]> = {};
   Object.keys(fs).forEach((f) => {
@@ -347,13 +334,26 @@ export async function exportFrame(node: SceneNode, tokens: TokenMap, o: ExportOp
   const registry = buildRegistry(tokens, o.matchColorsByValue !== false);
   const ir = await convertNodeToIR(node as SceneNode, null, options, registry as unknown as TokenRegistry);
   if (!ir) throw new Error('The frame is hidden or cannot be exported.');
+  // Some host nodes cannot retain the converter's temporary master property.
+  // Use only the exact instance lookup already made during this export.
+  const resolved = o.resolvedInstances;
+  if (resolved?.size) {
+    const restore = (n: IRNode) => {
+      if (n.type === 'INSTANCE' && !n.componentRef) {
+        const pair = resolved.get(n.id);
+        if (pair) n.componentRef = readComponentMetadata(pair.instance, pair.master);
+      }
+      n.children.forEach(restore);
+    };
+    restore(ir);
+  }
   const rtl = hasRtlInTree(ir);
   // data-component / data-component-id: the reference page says which Figma
   // component each subtree is, which is the only link a standalone HTML file can
   // carry to components/*.html.
   // Component *dedup* stays off on purpose: it shares one class across frames and
   // emits its rules once, so a second frame's own stylesheet would miss them.
-  let body = generateHtml(ir, 0, false, { componentMarkers: true });
+  let body = generateHtml(ir, 0, false, { componentMarkers: true, debugFigmaIds: true });
   let css = renderCss(ir, options, rtl);
   const fileMap = new Map<string, string>();
   if (!o.embedImages) {
@@ -364,12 +364,12 @@ export async function exportFrame(node: SceneNode, tokens: TokenMap, o: ExportOp
   const byId = new Map<string, string>(),
     count = { nodes: 0, assets: 0 };
   indexIR(ir, byId, count);
-  const gos = new Map<string, string>();
-  addLinks(node, byId, gos);
-  const links: string[] = [];
-  gos.forEach((dest, cls) => {
-    links.push(dest);
-    body = body.split(`class="${cls}"`).join(`class="${cls}" data-go="${dest}"`);
+  const behavior = behaviorCollector(byId), gos = behavior.gos;
+  const fonts = fontsOf(node, rtl, behavior);
+  const links = Array.from(gos.values());
+  if (gos.size) body = body.replace(/ class="([^"]+)"/g, (attr, cls) => {
+    const dest = gos.get(cls);
+    return dest ? attr + ' data-go="' + dest + '"' : attr;
   });
 
   return {
@@ -382,12 +382,13 @@ export async function exportFrame(node: SceneNode, tokens: TokenMap, o: ExportOp
     css,
     vars: varsOf(css + '\n' + body),
     links: Array.from(new Set(links)),
-    fonts: fontsOf(node, rtl),
+    fonts,
     rtl,
     nodes: count.nodes,
     assets: count.assets,
     components: usedComponents(ir),
-    structure: frameStructure(ir),
+    structure: frameStructure(ir, gos, behavior.layout),
+    behavior: behavior.summary(),
     files: Array.from(fileMap.entries()).map(([path, base64]) => ({ path, base64 })),
     notes: [],
   };

@@ -1226,7 +1226,10 @@ function gridTemplate(node: SceneNode, axis: 'column' | 'row', options: Conversi
     return count > 0 ? `repeat(${count}, minmax(0, 1fr))` : null;
   }
 
-  const allFlexible = sizes.every((track) => track.type !== 'FIXED');
+  const fraction = (track: FigmaGridTrack) => track.value && track.value > 0 ? track.value : 1;
+  const allFlexible = sizes.every(track =>
+    track.type !== 'FIXED' && track.type !== 'HUG' && fraction(track) === fraction(sizes[0]!)
+  );
   if (
     axis === 'column' &&
     allFlexible &&
@@ -1248,7 +1251,7 @@ function gridTemplate(node: SceneNode, axis: 'column' | 'row', options: Conversi
     .map((track) =>
       track.type === 'FIXED'
         ? formatUnit(track.value ?? 0, options.useRem, options.baseFontSize)
-        : 'minmax(0, 1fr)'
+        : track.type === 'HUG' ? 'max-content' : `minmax(0, ${fraction(track)}fr)`
     )
     .join(' ');
 }
@@ -1290,7 +1293,7 @@ export function extractLayout(
   const isAutoLayoutParent = parent && 'layoutMode' in parent && parent.layoutMode !== 'NONE';
   const hasChildren = 'children' in node && node.children.length > 0;
 
-  const boxDims = getNodeBoxDimensions(node);
+  const boxDims = getNodeBoxDimensions(node, parent);
   // A divider that takes part in layout is sized by the box Figma actually
   // lays out: the one after its rotation. The unrotated width/height stay the
   // source of truth only for absolutely positioned dividers, where the flow
@@ -1301,6 +1304,7 @@ export function extractLayout(
   const boxHeight = inFlowDivider ? inFlowDivider.height : boxDims.height;
   const childOutsideSw = getChildrenMaxOutsideStroke(node);
   const isAutoLayout = 'layoutMode' in node && node.layoutMode !== 'NONE';
+  const explicitWrap = 'layoutWrap' in node && node.layoutWrap === 'WRAP';
   const parentStrokesIncluded = Boolean(
     'strokesIncludedInLayout' in node && (node as any).strokesIncludedInLayout
   );
@@ -1388,9 +1392,11 @@ export function extractLayout(
       const shouldReflow = intrinsicReflowEnabled(options) && isMultiColumnRow(node);
 
       // Flex Wrap
-      if (('layoutWrap' in node && node.layoutWrap === 'WRAP') || shouldReflow || (intrinsicReflowEnabled(options) && isToolbarRow(node))) {
+      if (explicitWrap || shouldReflow || (intrinsicReflowEnabled(options) && isToolbarRow(node))) {
         layout.flexWrap = 'wrap';
-        if ('counterAxisSpacing' in node && typeof node.counterAxisSpacing === 'number' && node.counterAxisSpacing > 0) {
+        if ('counterAxisSpacing' in node && typeof node.counterAxisSpacing === 'number' &&
+            node.counterAxisAlignContent !== 'SPACE_BETWEEN' &&
+            (node.counterAxisSpacing > 0 || (explicitWrap && node.counterAxisSpacing === 0))) {
           // A wrapped row's cross gap is a fixed gutter, deliberately: a
           // percentage `row-gap` resolves against the container's block size,
           // which is indefinite on an auto-height row, so it would collapse to
@@ -1420,23 +1426,33 @@ export function extractLayout(
 
     const isSpaceBetween = node.primaryAxisAlignItems === 'SPACE_BETWEEN' && layout.flexWrap !== 'wrap';
 
+    const mainGapKey = explicitWrap
+      ? (layout.flexDirection === 'row' ? 'columnGap' : 'rowGap')
+      : (layout.rowGap ? 'columnGap' : 'gap');
+
     if (!isSpaceBetween) {
       if (boundGap) {
-        layout.gap = boundGap;
+        layout[mainGapKey] = boundGap;
       } else if (typeof node.itemSpacing === 'number' || extraChildSw > 0) {
         const effectiveItemSpacing = rawItemSpacing - 2 * extraChildSw;
 
         if (effectiveItemSpacing > 0) {
           // Large gaps track the row they sit in instead of dropping to a
           // hard-coded mobile value; small gaps stay exactly as designed.
-          const gapVal = responsiveEnabled(options)
-            ? fluidOrFixed(effectiveItemSpacing, innerWidthPx(node), options, FLUID_GAP_MIN_PX)
-            : formatUnit(effectiveItemSpacing, options.useRem, options.baseFontSize);
-          if (layout.flexWrap === 'wrap' && layout.rowGap) {
-            layout.columnGap = gapVal;
-          } else {
-            layout.gap = gapVal;
-          }
+          //
+          // Only a *row* may carry a fluid gap. A percentage gap resolves
+          // against the axis it separates: in a column that axis is the block
+          // size, which is indefinite on any auto-height column, so the
+          // percentage falls back to zero and the gaps silently vanish — while
+          // on a fixed-height column it pins the spacing to the drawing's
+          // height and the gap stops tracking the width the column is actually
+          // rendered at. Both are worse than the designed value, so a column
+          // keeps a fixed gap and scales its spacing through padding instead.
+          const gapVal =
+            responsiveEnabled(options) && layout.flexDirection === 'row'
+              ? fluidOrFixed(effectiveItemSpacing, innerWidthPx(node), options, FLUID_GAP_MIN_PX)
+              : formatUnit(effectiveItemSpacing, options.useRem, options.baseFontSize);
+          layout[mainGapKey] = gapVal;
         } else if (effectiveItemSpacing < 0) {
           // Negative itemSpacing cannot be expressed via CSS gap. Saved for margin-based sibling overlap.
           layout.itemSpacing = effectiveItemSpacing;
@@ -1449,7 +1465,13 @@ export function extractLayout(
     }
 
     // Justify Content (primary axis alignment)
-    switch (node.primaryAxisAlignItems) {
+    switch (String(node.primaryAxisAlignItems)) {
+      case 'SPACE_AROUND':
+        layout.justifyContent = 'space-around';
+        break;
+      case 'SPACE_EVENLY':
+        layout.justifyContent = 'space-evenly';
+        break;
       case 'MIN':
         layout.justifyContent = 'flex-start';
         break;
@@ -1459,9 +1481,22 @@ export function extractLayout(
       case 'MAX':
         layout.justifyContent = 'flex-end';
         break;
-      case 'SPACE_BETWEEN':
+      case 'SPACE_BETWEEN': {
         layout.justifyContent = 'space-between';
+        const children = flexChildren(node);
+        const child = children[0];
+        if (children.length === 1 && child && !('rotation' in child && child.rotation)) {
+          // CSS puts a lone space-between item at the start. Preserve a lone
+          // Figma item's observed center, including asymmetric frame padding.
+          const row = node.layoutMode === 'HORIZONTAL';
+          const start = (row ? node.paddingLeft : node.paddingTop) || 0;
+          const end = (row ? node.paddingRight : node.paddingBottom) || 0;
+          const free = (row ? node.width - child.width : node.height - child.height) - start - end;
+          const offset = (row ? child.x : child.y) - start;
+          if (free > 1 && Math.abs(offset - free / 2) <= 0.5) layout.justifyContent = 'center';
+        }
         break;
+      }
     }
 
     // Align Items (counter axis alignment)
@@ -1478,6 +1513,18 @@ export function extractLayout(
       case 'BASELINE':
         layout.alignItems = 'baseline';
         break;
+    }
+
+    if (explicitWrap) {
+      if (node.counterAxisAlignContent === 'SPACE_BETWEEN') {
+        layout.alignContent = 'space-between';
+      } else {
+        const children = flexChildren(node);
+        const stretchTracks = children.length > 0 && children.every(
+          child => 'layoutAlign' in child && child.layoutAlign === 'STRETCH'
+        );
+        layout.alignContent = stretchTracks ? 'stretch' : layout.alignItems ?? 'flex-start';
+      }
     }
     }
 
@@ -1529,7 +1576,9 @@ export function extractLayout(
 
     let minChildW = 0;
     let minChildH = 0;
-    if (hasChildren && 'children' in node && Array.isArray(node.children)) {
+    // A wrapped frame can fit the children across several tracks. Single-line
+    // totals cannot tell us that its designed padding is impossible.
+    if (!explicitWrap && hasChildren && 'children' in node && Array.isArray(node.children)) {
       let totalW = 0;
       let maxW = 0;
       let totalH = 0;
@@ -2129,10 +2178,13 @@ export function extractLayout(
         layout.aspectRatio = '1 / 1';
         layout.flexShrink = 0;
         delete layout.alignSelf;
-      } else if (align === 'STRETCH' || counterSizing === 'FILL' || spansParentCounter) {
+      } else if ((align === 'STRETCH' && counterSizing !== 'HUG') || counterSizing === 'FILL' || spansParentCounter) {
         layout.alignSelf = 'stretch';
-        if (isVerticalParent) layout.width = '100%';
-        else layout.height = '100%';
+        // A wrapped child fills its track. A percentage would fill the whole frame.
+        if (!('layoutWrap' in parent && parent.layoutWrap === 'WRAP')) {
+          if (isVerticalParent) layout.width = '100%';
+          else layout.height = '100%';
+        }
       } else if (counterSizing === 'HUG' || (isVerticalParent ? autoW : autoH)) {
         if (node.type !== 'TEXT') {
           if (isVerticalParent) {
@@ -2183,6 +2235,21 @@ export function extractLayout(
       // by a single pixel and overflows instead of reflowing.
       if (node.type !== 'TEXT' && !layout.height && layout.alignSelf !== 'stretch') {
         layout.minHeight = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+      }
+
+      // A region that is about to fill the whole line must not also keep the
+      // height it was drawn at *because its row was that tall*.
+      //
+      // A rail and a body are drawn side by side, so each one's height is the
+      // row's height: 640px of shell, not 640px of rail. The moment the row
+      // stacks, those two floors sit on top of each other and the page becomes
+      // twice as tall as the design — two 640px blocks of which only the first
+      // has content. The floor only ever described the side-by-side geometry,
+      // so it is dropped for exactly the case where that geometry no longer
+      // applies. The subtree inside the region keeps its own floors, so nothing
+      // collapses; the region is simply free to be as tall as its content.
+      if (parentStacksRegions && layout.minHeight) {
+        delete layout.minHeight;
       }
 
       // Once the parent regions row is too narrow to hold its regions side by
@@ -2508,7 +2575,23 @@ export function extractLayout(
           layout.height = 'fit-content';
           layout.minHeight = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
         } else if (!spansV) {
-          layout.height = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          // A freeform container's drawn height is a description of the design,
+          // not a box to be cropped to. A dialog drawn 480×280 is 280 tall
+          // because its copy fit at the width it was drawn at; narrower, the
+          // same copy wraps to more lines. Keeping the height literal crops it,
+          // so a tall vertical flow container states it as a floor instead —
+          // pixel-exact where it fits, free to grow where it does not.
+          const isTallFreeformFlow =
+            responsiveEnabled(options) &&
+            'layoutMode' in node &&
+            node.layoutMode === 'VERTICAL' &&
+            hasChildren &&
+            nodeHeight > HEADER_MAX_HEIGHT_PX;
+          if (isTallFreeformFlow) {
+            layout.minHeight = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          } else {
+            layout.height = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          }
         }
       } else {
         if (!layout.width && !spansH) {
@@ -2518,7 +2601,24 @@ export function extractLayout(
           }
         }
         if (!layout.height && !spansV) {
-          layout.height = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          // The same rule the autolayout-parent branch applies above, for the
+          // same reason: a tall vertical container's drawn height describes the
+          // design, not a hard box. A dialog drawn 480×280 is 280 tall because
+          // its copy fit on the width it was drawn at; on a narrower screen the
+          // same copy wraps to more lines, and a literal `height` crops it.
+          // Emitting the drawn height as a floor keeps the design pixel-exact
+          // where it fits and lets the box grow where it does not.
+          const isTallFlowContainer =
+            responsiveEnabled(options) &&
+            'layoutMode' in node &&
+            node.layoutMode === 'VERTICAL' &&
+            hasChildren &&
+            nodeHeight > HEADER_MAX_HEIGHT_PX;
+          if (isTallFlowContainer) {
+            layout.minHeight = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          } else {
+            layout.height = formatUnit(nodeHeight, options.useRem, options.baseFontSize);
+          }
         }
       }
     }

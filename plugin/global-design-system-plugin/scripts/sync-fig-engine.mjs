@@ -3,7 +3,7 @@
  * Vendors the Pixel-Perfect html-generator renderer into engines/fig-engine/vendor/.
  *
  * The canonical output engine is:
- *   C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator
+ *   ../../../figma-ai/html-generator (relative to the plugin root)
  * The Figma plugin already runs inside a file, so it only needs the renderer:
  * SceneNode -> IR -> HTML/CSS. This script walks the import graph of the
  * renderer entry points and copies exactly that closure, preserving the
@@ -31,10 +31,10 @@ const opt = (f, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 
-const defaultFig = 'C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/fig-engine';
-const defaultHtml = 'C:/Users/matin.ghanbari/Desktop/git hub/figma-ai/html-generator';
+const defaultFig = path.resolve(root, '../../../figma-ai/fig-engine');
+const defaultHtml = path.resolve(root, '../../../figma-ai/html-generator');
 const figRoot = path.resolve(opt('--source', process.env.FIG_ENGINE_DIR || defaultFig));
-const htmlRoot = path.resolve(opt('--html', process.env.FIG_ENGINE_HTML_GENERATOR || defaultHtml));
+const htmlRoot = path.resolve(opt('--html', process.env.FIG_ENGINE_HTML_GENERATOR || process.env.HTML_GENERATOR_DIR || defaultHtml));
 
 /** Entry files the adapter depends on, as paths relative to each project root. */
 const ENTRIES = [
@@ -230,8 +230,8 @@ function sync() {
     renderer: 'pixel-perfect-html-generator',
     primarySource: 'html-generator',
     source: {
-      htmlGenerator: { path: htmlRoot, version: readVersion(htmlRoot), commit: readCommit(htmlRoot), role: 'renderer-and-export-engine' },
-      figEngine: { path: figRoot, version: readVersion(figRoot), commit: readCommit(figRoot), role: 'legacy-parser-not-runtime' },
+      htmlGenerator: { path: path.relative(root,htmlRoot).split(path.sep).join("/"), version: readVersion(htmlRoot), commit: readCommit(htmlRoot), role: 'renderer-and-export-engine' },
+      figEngine: { path: path.relative(root,figRoot).split(path.sep).join("/"), version: readVersion(figRoot), commit: readCommit(figRoot), role: 'legacy-parser-not-runtime' },
     },
     syncedAt: new Date().toISOString(),
     filesHash: hash,

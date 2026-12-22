@@ -1,3 +1,4 @@
+import { outsideStrokeAsShadow } from './strokes';
 import { TagType } from '../types/ir';
 import { cssColorToRgba } from '../variables/varvar/color';
 
@@ -746,8 +747,7 @@ export function getOutsideStrokeWeight(node: SceneNode): number {
   let hasVisibleStroke = false;
   if ('strokes' in node && Array.isArray(node.strokes)) {
     hasVisibleStroke = node.strokes.some((s) => s.visible !== false);
-  }
-  if (!hasVisibleStroke && mainComp && 'strokes' in mainComp && Array.isArray(mainComp.strokes)) {
+  } else if (mainComp && 'strokes' in mainComp && Array.isArray(mainComp.strokes)) {
     hasVisibleStroke = mainComp.strokes.some((s) => s.visible !== false);
   }
 
@@ -770,6 +770,7 @@ export function getChildrenMaxOutsideStroke(node: SceneNode): number {
   if (!('children' in node) || !Array.isArray(node.children)) return 0;
   let maxSw = 0;
   for (const child of node.children) {
+    if (child.visible === false || outsideStrokeAsShadow(child, node)) continue;
     const sw = getOutsideStrokeWeight(child);
     if (sw > maxSw) maxSw = sw;
   }
@@ -781,12 +782,12 @@ export function getChildrenMaxOutsideStroke(node: SceneNode): number {
  * For nodes with strokeAlign: 'OUTSIDE', outer dimensions are width + 2*sw, height + 2*sw,
  * so the inner content area (padding-box) matches the original Figma inner bounds exactly.
  */
-export function getNodeBoxDimensions(node: SceneNode): {
+export function getNodeBoxDimensions(node: SceneNode, parent?: BaseNode | null): {
   width: number;
   height: number;
   outsideStrokeWeight: number;
 } {
-  const outsideSw = getOutsideStrokeWeight(node);
+  const outsideSw = outsideStrokeAsShadow(node, parent) ? 0 : getOutsideStrokeWeight(node);
   const w = 'width' in node && typeof node.width === 'number' ? node.width : 0;
   const h = 'height' in node && typeof node.height === 'number' ? node.height : 0;
 

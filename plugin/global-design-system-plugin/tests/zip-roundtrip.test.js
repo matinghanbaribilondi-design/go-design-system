@@ -18,9 +18,12 @@ function readZip(bytes) {
   const entries = [], expected = [];
   let offset = 0;
   while (bytes.readUInt32LE(offset) === 0x04034b50) {
-    const method = bytes.readUInt16LE(offset + 8), crc = bytes.readUInt32LE(offset + 14), size = bytes.readUInt32LE(offset + 22), nameLength = bytes.readUInt16LE(offset + 26), extraLength = bytes.readUInt16LE(offset + 28);
+    const method = bytes.readUInt16LE(offset + 8), crc = bytes.readUInt32LE(offset + 14), size = bytes.readUInt32LE(offset + 18), nameLength = bytes.readUInt16LE(offset + 26), extraLength = bytes.readUInt16LE(offset + 28);
     const name = bytes.subarray(offset + 30, offset + 30 + nameLength).toString('utf8'), start = offset + 30 + nameLength + extraLength;
-    assert.equal(method, 0, 'UI ZIP stores entries without compression'); const data = bytes.subarray(start, start + size);
+    assert.ok([0,8].includes(method));
+    const packed = bytes.subarray(start, start + size);
+    const data = method === 8 ? require('node:zlib').inflateRawSync(packed) : packed;
+    assert.equal(data.length,bytes.readUInt32LE(offset+22));
     assert.equal(crc32(data), crc, 'CRC matches for ' + name); entries.push({ name, data }); expected.push(name);
     offset = start + size;
   }
@@ -56,8 +59,14 @@ function compareArchive(intended, archive) {
   assert.ok(start > 0 && end > start, 'UI ZIP implementation is found');
   const context = { TextEncoder, DataView, ArrayBuffer, Uint8Array, Blob, console, b64bytes: value => new Uint8Array(Buffer.from(value, 'base64')) };
   vm.createContext(context); vm.runInContext(ui.slice(start, end) + '\nglobalThis.__zip = zip;', context, { timeout: 5000 });
-  const blob = context.__zip(generated.map(file => ({ path: file.path, content: file.content, binary: !!file.binary }))), archive = readZip(Buffer.from(await blob.arrayBuffer()));
+  const blob = await context.__zip(generated.map(file => ({ path: file.path, content: file.content, binary: !!file.binary }))), archive = readZip(Buffer.from(await blob.arrayBuffer()));
 
+  context.CompressionStream=globalThis.CompressionStream;
+  context.Response=globalThis.Response;
+  const compressed=await context.__zip(generated);
+  assert.deepEqual(compareArchive(intended,readZip(Buffer.from(await compressed.arrayBuffer()))), {missing:[],unexpected:[],changed:[]});
+  if (Number(process.versions.node.split('.')[0])>=24) assert.ok(compressed.size < blob.size);
+  console.log('ZIP stored vs compressed bytes',blob.size,compressed.size);
   const compared = compareArchive(intended, archive);
   assert.deepEqual(compared, { missing: [], unexpected: [], changed: [] }, 'ZIP exactly contains every generated file and no extra file');
   assert.ok([...archive.keys()].includes('reference/assets/pixel-1.png'), 'binary reference asset survives ZIP encoding');
@@ -69,7 +78,15 @@ function compareArchive(intended, archive) {
   ['SKILL.md', 'design.md', 'tokens.css', 'manifest.json', 'metadata/token-map.json', 'components/index.json', 'reference/index.json', 'validation-report.json'].forEach(file => assert.ok(archive.has(file), 'required package file ' + file));
   assert.equal(verifyPackage(temp).errors, 0);
   const golden = tree(path.join(__dirname, 'fixtures', 'golden-package'), '');
-  const modeSpecific = new Set(['AGENTS.md', 'SKILL.md', 'agent/context.json', 'design.md', 'validation.md']);
+  const catalog=JSON.parse(archive.get('assets/index.json').toString('utf8'));
+  assert.deepEqual(catalog.fonts,JSON.parse(golden['assets/index.json']).fonts);
+  assert.deepEqual(catalog.assets.map(a=>a.path),['reference/assets/pixel-1.png','reference/assets/pixel-2.png']);
+  const manifestFiles=JSON.parse(archive.get('manifest.json').toString('utf8')).outputs.files;
+  for (const item of catalog.assets) {
+    assert.ok(archive.has(item.path));
+    assert.equal(item.fingerprint,manifestFiles.find(f=>f.path===item.path).fingerprint);
+  }
+  const modeSpecific = new Set(['assets/index.json','AGENTS.md', 'SKILL.md', 'agent/context.json', 'design.md', 'validation.md']);
   Object.entries(golden).filter(([file]) => !modeSpecific.has(file)).forEach(([file, content]) => assert.equal(archive.get(file).toString('utf8'), content, 'stable output differs: ' + file));
   const agentContext = JSON.parse(archive.get('agent/context.json').toString('utf8'));
   assert.equal(agentContext.packageMode, 'full');

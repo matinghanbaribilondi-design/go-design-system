@@ -1,5 +1,6 @@
 import { AssetData, ConversionOptions } from '../types/ir';
 import { uint8ArrayToUtf8, uint8ArrayToBase64, getMainComponent } from './utils';
+import { detectImageMimeAndExt } from '../../shared/image-format';
 import { MAX_AUTO_SVG_SIZE } from '../../shared/constants';
 
 /** Word-boundary patterns for asset-like layer names (avoids `art` matching `card`/`article`). */
@@ -82,6 +83,9 @@ export function hasTextDescendant(node: SceneNode): boolean {
  * Checks if a node should be exported as a unified SVG asset
  */
 export function shouldExportAsSingleVector(node: SceneNode, isRoot: boolean = false): boolean {
+  // A bitmap painted inside a vector still depends on its path, crop and
+  // overlaid paints. SVG export preserves all three in the composed asset.
+  if (['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'POLYGON'].includes(node.type) && hasImageFill(node)) return true;
   if (isRoot) return false; // Never export root selected frame as a single SVG
   if (hasImageDescendant(node)) return false; // Containers with photos/raster images must not be collapsed to SVG
 
@@ -246,6 +250,7 @@ export async function exportVectorAsSvg(node: SceneNode): Promise<AssetData | nu
         svgOutlineText: true,
       });
     }
+    if (!bytes.length) return null;
     const svgString = uint8ArrayToUtf8(bytes);
     return {
       type: 'svg',
@@ -297,55 +302,26 @@ export function getSmartImageExportScale(node: SceneNode, options?: ConversionOp
   return Math.max(1.5, Math.min(2, calculated));
 }
 
-/**
- * Image exports already paid for, by node id.
- *
- * The same node can be reached twice in one conversion: a frame that is
- * promoted into its parent's `background` is exported for that, and a node
- * with an image fill of its own is exported again for its `<img>`/`src`. Each
- * export is a full rasterisation of the layer, so without this the work — and
- * the bytes — are done twice for one picture.
- *
- * Keyed by node id rather than by image hash on purpose: `exportAsync` renders
- * the *node*, so two layers that share an image hash but crop it differently
- * are two different pictures. Identical bytes are collapsed later, when the
- * assets are written, by content.
- */
-const imageExports = new Map<string, Promise<AssetData | null>>();
+/** A node id is only unique within its document. Key by the scene object so
+ * overlapping offline conversions cannot share another document's bytes. */
+let imageExports = new WeakMap<SceneNode, Map<number, Promise<AssetData | null>>>();
 
-/** Drops the cache; called when a conversion starts so one document cannot leak into the next. */
 export function resetImageExportCache(): void {
-  imageExports.clear();
+  imageExports = new WeakMap();
 }
 
-/**
- * Exports an image node as a PNG data URL (Base64) using smart dynamic scaling.
- */
-export async function exportNodeAsImage(node: SceneNode, options?: ConversionOptions): Promise<AssetData | null> {
-  const key = exportKey(node, options);
-  if (key === null) return exportImageOnce(node, options);
-
-  const cached = imageExports.get(key);
+export function exportNodeAsImage(node: SceneNode, options?: ConversionOptions): Promise<AssetData | null> {
+  const scale = getSmartImageExportScale(node, options);
+  let byScale = imageExports.get(node);
+  if (!byScale) {
+    byScale = new Map();
+    imageExports.set(node, byScale);
+  }
+  const cached = byScale.get(scale);
   if (cached) return cached;
-
   const pending = exportImageOnce(node, options);
-  imageExports.set(key, pending);
+  byScale.set(scale, pending);
   return pending;
-}
-
-/**
- * The cache key for one export, or `null` when it cannot be cached.
- *
- * The scale is part of the key: the same layer exported at 1x and at 3x is two
- * different pictures, and a caller that asks for the other scale must not be
- * handed the first one. A node with no id has no stable identity to key on, so
- * it is simply exported every time it is asked for.
- */
-function exportKey(node: SceneNode, options?: ConversionOptions): string | null {
-  const id = (node as { id?: unknown }).id;
-  if (typeof id !== 'string' || id.length === 0) return null;
-  const scale = typeof options?.imageScale === 'number' ? options.imageScale : 'auto';
-  return `${id}\u0000${scale}`;
 }
 
 async function exportImageOnce(node: SceneNode, options?: ConversionOptions): Promise<AssetData | null> {
@@ -406,12 +382,13 @@ async function exportImageOnce(node: SceneNode, options?: ConversionOptions): Pr
     }
 
     const base64 = uint8ArrayToBase64(bytes);
-    const dataUrl = `data:image/png;base64,${base64}`;
+    const { mimeType, ext } = detectImageMimeAndExt(bytes);
+    const dataUrl = `data:${mimeType};base64,${base64}`;
     return {
       type: 'image',
-      mimeType: 'image/png',
+      mimeType,
       content: dataUrl,
-      filename: `${node.name.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'image'}.png`,
+      filename: `${node.name.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'image'}.${ext}`,
     };
   } catch (err) {
     console.warn(`Failed to export image node ${node.name}:`, err);
