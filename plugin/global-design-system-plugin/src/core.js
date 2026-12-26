@@ -18,7 +18,7 @@ const hex = c => '#' + [c.r, c.g, c.b].map(x => Math.round(x * 255).toString(16)
   (c.a !== undefined && c.a < 1 ? Math.round(c.a * 255).toString(16).padStart(2, '0').toUpperCase() : '');
 const rgb = h => { h = h.replace('#', ''); return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, a: h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 }; };
 let MODEL = null, DISC = null;
-const GENERATOR_VERSION = '2.3.0-rc.4';
+const GENERATOR_VERSION = '2.3.0-rc.5';
 const fontAssets = typeof FontAssets !== 'undefined' ? FontAssets : require('./font-assets.js');
 const evidenceEngine = typeof DesignEvidence !== 'undefined' ? DesignEvidence : require('./design-evidence.js');
 const ENGINE_RENDER_TIMEOUT_MS = 30000;
@@ -1879,7 +1879,16 @@ async function refFrame(nd, byId, E, tokMap, sel, resolvedInstances) {
     try {
       const r = await withTimeout(E.exportFrame(nd, tokMap, { resolvedInstances, matchColorsByValue: sel.refMatchColors !== false, imageScale: sel.imageScale === 1 ? 1 : 'auto', embedImages: embed }), ENGINE_RENDER_TIMEOUT_MS, 'Reference "' + nd.name + '"');
       return { id: nd.id, name: nd.name, page: pageOf(nd), w: r.width, h: r.height, nodes: r.nodes, truncated: false, body: r.bodyHtml, css: r.css, files: r.files || [], engine: r.engine + '@' + r.version, rtl: r.rtl, links: r.links, fonts: r.fonts, vars: r.vars, components: r.components || [], behavior:r.behavior, structure: r.structure || null, notes: [...(r.notes || [])] };
-    } catch (e) { if (sel.strictRefs) throw e; engineErr = String((e && e.message) || e); }
+    } catch (e) {
+      const message = String((e && e.message) || e);
+      // Figma rejects empty frames with "no visible layers". This is a valid
+      // reference candidate, but it cannot be rendered by the HTML engine.
+      // Keep the frame through the built-in renderer even in strict mode so a
+      // single empty frame never aborts an otherwise valid export.
+      const emptyFrame = /no visible layers|visible layers|cannot be exported|frame is hidden/i.test(message);
+      if (sel.strictRefs && !emptyFrame) throw e;
+      engineErr = message;
+    }
   }
   const rec = await frameRef(nd, tokMap.variables); rec.css = rec.css || ''; rec.files = []; rec.components = [];
   if (!embed) { const m = new Map(); rec.body = extractDataImages(rec.body, m); m.forEach((b64, path) => rec.files.push({ path, base64: b64 })); }
@@ -2436,5 +2445,6 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   }
 };
 if (typeof module !== 'undefined') module.exports = { waitForRead, libraryAliases, previewHtml, sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+
 
 
