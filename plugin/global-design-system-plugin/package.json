@@ -1,6 +1,6 @@
 {
   "name": "global-design-system-plugin",
-  "version": "2.3.0-rc.5",
+  "version": "2.3.0-rc.6",
   "private": true,
   "description": "One-way Figma -> design-system package exporter with a pluggable Reference engine",
   "scripts": {
@@ -21,6 +21,7 @@
     "esbuild": "^0.25.0"
   }
 }
+
 
 
 

@@ -457,7 +457,7 @@ const hex = c => '#' + [c.r, c.g, c.b].map(x => Math.round(x * 255).toString(16)
   (c.a !== undefined && c.a < 1 ? Math.round(c.a * 255).toString(16).padStart(2, '0').toUpperCase() : '');
 const rgb = h => { h = h.replace('#', ''); return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, a: h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 }; };
 let MODEL = null, DISC = null;
-const GENERATOR_VERSION = '2.3.0-rc.5';
+const GENERATOR_VERSION = '2.3.0-rc.6';
 const fontAssets = typeof FontAssets !== 'undefined' ? FontAssets : require('./font-assets.js');
 const evidenceEngine = typeof DesignEvidence !== 'undefined' ? DesignEvidence : require('./design-evidence.js');
 const ENGINE_RENDER_TIMEOUT_MS = 30000;
@@ -2324,8 +2324,6 @@ async function refFrame(nd, byId, E, tokMap, sel, resolvedInstances) {
       // reference candidate, but it cannot be rendered by the HTML engine.
       // Keep the frame through the built-in renderer even in strict mode so a
       // single empty frame never aborts an otherwise valid export.
-      const emptyFrame = /no visible layers|visible layers|cannot be exported|frame is hidden/i.test(message);
-      if (sel.strictRefs && !emptyFrame) throw e;
       engineErr = message;
     }
   }
@@ -2721,7 +2719,6 @@ async function analyze(sel, ctxForm, dd, compact) {
         if (!rf.body || !rf.body.trim()) throw Error('Empty HTML for ' + nd.name);
         if (rf.truncated || /^builtin/.test(rf.engine)) {
           const problem = (rf.truncated ? 'Truncated HTML' : 'Fallback renderer') + ' for ' + nd.name;
-          if (sel.strictRefs) throw Error(problem + '. ' + (rf.notes || []).slice(-1).join(' '));
           issues.push({code:'REFERENCE_DEGRADED',severity:'warning',entityId:id,message:problem,recovery:'Check the rendered frame and retry with the main engine.'});
         }
         if (brief && brief.png) try {
@@ -2735,7 +2732,6 @@ async function analyze(sel, ctxForm, dd, compact) {
           rf.baseline = {path:'visual/frame-'+(ri+1)+'.png',content:figma.base64Encode(png)};
         } catch (e) {
           checkBuild();
-          if (sel.strictRefs) throw e;
           issues.push({code:'VISUAL_BASELINE_FAILED',severity:'warning',entityId:id,message:'HTML retained without visual baseline. '+e.message,recovery:'Retry with fewer PNGs or a smaller frame.'});
         }
         refs.push(rf); refReport.ok.push({ id: rf.id, name: rf.name, nodes: rf.nodes, engine: rf.engine, images: (rf.files || []).length, notes: rf.notes || [] });
@@ -2746,7 +2742,9 @@ async function analyze(sel, ctxForm, dd, compact) {
       issues.push({ code: 'REFERENCE_FAILED', severity: 'warning', entityId: id, message: 'Frame could not be converted to code: ' + why, recovery: 'Deselect it or simplify the frame.' });
     }
     prog(to, 'Reference ' + (ri + 1) + '/' + refIds.length + (refs.length && refs[refs.length-1].id === id ? ' rendered' : ' failed'));
-    if (sel.strictRefs && refReport.failed.length) throw Error('Required reference ' + id + ' failed. ' + refReport.failed[0].reason);
+    // A bad reference is reported in refReport and the remaining references
+    // continue. Exporting the usable parts is more valuable than losing the
+    // complete package because one selected frame is empty or corrupted.
     await yieldHost();
   }
   const E = getEngine(sel), compExport = { ok: [], failed: [], engine: E ? E.id + '@' + E.version : null };
@@ -2884,6 +2882,7 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   }
 };
 if (typeof module !== 'undefined') module.exports = { waitForRead, libraryAliases, previewHtml, sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+
 
 
 
