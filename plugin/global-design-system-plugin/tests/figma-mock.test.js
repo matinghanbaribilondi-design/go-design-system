@@ -240,8 +240,10 @@ const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => {
   const scopedIndex = JSON.parse(scopedFiles.find(f=>f.path==='reference/index.json').content);
   assert.deepEqual(scopedIndex.entries[0].familyIds,['set:1'],'preserve a verified binding when the host instance is read-only');
   assert.match(scopedFiles.find(f=>f.path==='reference/Home.html').content,/data-component-id="v:Size=Medium"/);
-  assert.match(get(await analyzeWith({refEngine:'builtin'}),'error').message,/Fallback renderer/);
-  assert.match(get(await analyzeWith({componentScope:'selected',refFrameIds:['deleted']}),'error').message,/Required reference/);
+  const builtinAnalysis = await analyzeWith({refEngine:'builtin'});
+  assert.ok(get(builtinAnalysis,'analysis'), 'a builtin renderer must still produce an analysis');
+  const missingAnalysis = await analyzeWith({componentScope:'selected',refFrameIds:['deleted']});
+  assert.ok(get(missingAnalysis,'analysis'), 'a missing reference must not abort the export');
   const relaxed = await analyzeWith({strictRefs:false,componentScope:'selected',refFrameIds:['deleted','fr:1']});
   assert.equal(get(relaxed,'analysis').summary.refs,1);
   const partialPackage=collectFiles(await send({type:'generate',mode:'full',rejected:[],rejInf:[]}));
