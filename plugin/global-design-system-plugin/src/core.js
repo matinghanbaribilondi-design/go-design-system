@@ -18,7 +18,7 @@ const hex = c => '#' + [c.r, c.g, c.b].map(x => Math.round(x * 255).toString(16)
   (c.a !== undefined && c.a < 1 ? Math.round(c.a * 255).toString(16).padStart(2, '0').toUpperCase() : '');
 const rgb = h => { h = h.replace('#', ''); return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, a: h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 }; };
 let MODEL = null, DISC = null;
-const GENERATOR_VERSION = '2.3.0-rc.3';
+const GENERATOR_VERSION = '2.3.0-rc.4';
 const fontAssets = typeof FontAssets !== 'undefined' ? FontAssets : require('./font-assets.js');
 const evidenceEngine = typeof DesignEvidence !== 'undefined' ? DesignEvidence : require('./design-evidence.js');
 const ENGINE_RENDER_TIMEOUT_MS = 30000;
@@ -1778,6 +1778,23 @@ async function listFrames(msg) {
   const c = msg.counts || {};
   post('frames', { requestId: msg.requestId, frames: out, draft: { product: figma.root.name, description: 'Design system file with ' + (c.components || 0) + ' component(s), ' + (c.tokens || 0) + ' token(s) and ' + (c.styles || 0) + ' style(s) across ' + names.length + ' page(s).', inferences: inferFromFrames(out, names.concat(out.map(f => f.name), msg.compNames || [])) } });
 }
+function canvasReferenceSelection() {
+  const page = figma.currentPage;
+  if (!page) return [];
+  return (page.selection || []).filter(node => node && node.type === 'FRAME').map(frame => ({
+    id: frame.id,
+    name: frame.name,
+    page: page.name,
+    w: Math.round(frame.width),
+    h: Math.round(frame.height),
+    instances: null,
+    excluded: EXC.test(frame.name) || EXC.test(page.name),
+    selectedOnCanvas: true
+  }));
+}
+function sendCanvasReferenceSelection() {
+  post('canvas-selection', { frames: canvasReferenceSelection() });
+}
 const THUMBS = {};
 const THUMB_CAPS = { card: [360, 700, 350000], full: [1500, 4000, 2000000] };
 async function frameThumb(msg) {
@@ -2376,11 +2393,13 @@ async function resizeUi(msg) {
   if (msg.commit) await figma.clientStorage.setAsync('ui-size', { w: s[0], h: s[1] });
 }
 
+if (typeof figma !== 'undefined' && typeof figma.on === 'function') figma.on('selectionchange', sendCanvasReferenceSelection);
 if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   try {
     if (msg.type === 'discover') await discover(msg.compact);
     else if (msg.type === 'detect') await detect(msg.sel);
     else if (msg.type === 'frames') await listFrames(msg);
+    else if (msg.type === 'canvas-selection') sendCanvasReferenceSelection();
     else if (msg.type === 'frame-thumb') await frameThumb(msg);
     else if (msg.type === 'resize') await resizeUi(msg);
     else if (msg.type === 'rescan-icons') await rescanIcons(msg);
@@ -2417,4 +2436,5 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   }
 };
 if (typeof module !== 'undefined') module.exports = { waitForRead, libraryAliases, previewHtml, sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+
 

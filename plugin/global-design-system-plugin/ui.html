@@ -225,6 +225,7 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
       <div class="toolbar">
         <input class="search" id="searchRefs" type="search" placeholder="Search frames…" aria-keyshortcuts="/" aria-label="Search references">
         <button class="text-btn" id="refsReload" title="Refresh thumbnails and frame names">↻ Reload</button>
+        <button class="btn" id="refsCanvas" title="Use the frames currently selected on the Figma canvas">Use canvas selection</button>
         <select class="search ref-css" id="refCssMode" aria-label="Reference CSS mode"><option value="standalone">Reference CSS: Standalone</option><option value="shared">Reference CSS: Shared tokens.css</option></select>
       </div>
       <div class="render-options">
@@ -240,7 +241,7 @@ summary{display:flex;align-items:center;gap:10px;padding:14px 0;font-weight:500;
       <div class="ref-grid" id="refGrid"></div>
       <div class="pagination hide" id="pagination"><button class="btn" id="older">Previous</button><span id="range"></span><button class="btn" id="newer">Next</button></div>
       <div class="empty hide" id="refEmpty">No top-level frames on the selected pages. Go back and add a page with frames.</div>
-      <div class="info">Click a thumbnail to inspect it. Use the checkbox or frame name to select it.</div>
+      <div class="info" id="canvasSelectionNote">Click a thumbnail to inspect it. Use the checkbox or frame name to select it.</div>
     </section>
 
     <section class="panel" id="panel2">
@@ -939,6 +940,21 @@ function handle(m) {
       S.refNote = 'Reloaded · ' + (added + renamed + gone ? `${added} new, ${renamed} renamed, ${gone} removed` : 'nothing changed') + '.';
     }
     drawRefs();
+  } else if (m.type === 'canvas-selection') {
+    const picked = Array.isArray(d.frames) ? d.frames : [];
+    if (!picked.length) {
+      $('canvasSelectionNote').textContent = 'Select one or more top-level frames on the Figma canvas first.';
+      return;
+    }
+    const known = new Map(S.frames.map(frame => [frame.id, frame]));
+    picked.forEach(frame => known.set(frame.id, frame));
+    S.frames = [...known.values()];
+    S.selRefs = new Set(picked.map(frame => frame.id));
+    S.onlySelected = true;
+    S.refLoaded = true;
+    S.refNote = picked.length + ' frame(s) selected from the Figma canvas.';
+    $('canvasSelectionNote').textContent = 'Canvas selection applied. Select more frames on the canvas and use this button again.';
+    drawRefs();
   } else if (m.type === 'frame-thumb') {
     if (d.size === 'full') { fullThumbArrived(d); }
     else {
@@ -1017,6 +1033,7 @@ document.addEventListener('keydown',e=>{
   if((e.key===' ' || e.key==='Enter') && e.target.matches('[role=checkbox]')){e.preventDefault();e.target.click();}
 });
 $('refsReload').onclick = () => { if (S.reloading || S.building) return; S.reloading = true; S.refNote = ''; drawRefs(); loadFrames(); };
+$('refsCanvas').onclick = () => { if (!S.building) send('canvas-selection'); };
 $('refCssMode').onchange = e => { S.refCss = e.target.value === 'shared' ? 'shared' : 'standalone'; drawFoot(); };
 
 // ---------- Resize the plugin window ----------

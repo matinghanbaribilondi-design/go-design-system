@@ -66,6 +66,10 @@ const send = async msg => { out.length = 0; await figma.ui.onmessage(msg); retur
 const get = (arr, t) => (arr.find(m => m.type === t) || {}).data;
 const collectFiles = msgs => { const files = [], parts = {}; msgs.forEach(m => { if (m.type === 'file') files.push({ path: m.data.path, content: m.data.content, binary: m.data.binary }); if (m.type === 'file-chunk') { const o = parts[m.data.path] = parts[m.data.path] || { p: [], n: m.data.n, b: m.data.binary }; o.p[m.data.i] = m.data.part; } }); Object.keys(parts).forEach(k => files.push({ path: k, content: parts[k].p.join(''), binary: parts[k].b })); return files; };
 (async () => {
+  figma.currentPage = page;
+  page.selection = [frame, frame2];
+  const canvasSelection = get(await send({ type: 'canvas-selection' }), 'canvas-selection');
+  assert.deepEqual(canvasSelection.frames.map(f => f.id), ['fr:1', 'fr:2'], 'canvas frame selection is available to the reference picker');
   const d = get(await send({ type: 'discover' }), 'discover');
   assert.equal(d.engine.sourceHash,require('../engines/fig-engine/ENGINE.json').filesHash, 'running engine matches the vendored source');
   assert.equal(d.counts.styles, 3, 'discover counts local styles'); assert.deepEqual(d.styleList.map(x => x.kind).sort(), ['effect', 'paint', 'text']); assert.equal(d.counts.components, null, 'discovery defers expensive component counts');
