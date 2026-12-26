@@ -18,7 +18,7 @@ const hex = c => '#' + [c.r, c.g, c.b].map(x => Math.round(x * 255).toString(16)
   (c.a !== undefined && c.a < 1 ? Math.round(c.a * 255).toString(16).padStart(2, '0').toUpperCase() : '');
 const rgb = h => { h = h.replace('#', ''); return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, a: h.length >= 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 }; };
 let MODEL = null, DISC = null;
-const GENERATOR_VERSION = '2.3.0-rc.2';
+const GENERATOR_VERSION = '2.3.0-rc.3';
 const fontAssets = typeof FontAssets !== 'undefined' ? FontAssets : require('./font-assets.js');
 const evidenceEngine = typeof DesignEvidence !== 'undefined' ? DesignEvidence : require('./design-evidence.js');
 const ENGINE_RENDER_TIMEOUT_MS = 30000;
@@ -1558,7 +1558,17 @@ async function scanSmall(fr, usedInName) {
     matched.add(x.id); ICON.smallN++;
     const named = !GENERIC.test(String(x.name).trim());
     let key = 'frame:' + x.name;
-    if (!named) { let sv = ''; try { sv = await waitForRead(x.exportAsync({ format: 'SVG_STRING' }), 'Icon in ' + usedInName); } catch (e) { checkReadError(e); } key = 'svg:' + hashS(sv || x.id); }
+    if (!named) {
+      // SVG is only used as a deduplication key. A broken or very complex icon
+      // must not abort the complete export, so keep the node id as a fallback.
+      let sv = '';
+      try {
+        sv = await waitForRead(x.exportAsync({ format: 'SVG_STRING' }), 'Icon in ' + usedInName, 5000);
+      } catch (e) {
+        if (!(e && e.readTimeout)) throw e;
+      }
+      key = 'svg:' + hashS(sv || x.id);
+    }
     if (ICON.map[key]) { ICON.map[key].usedIn.add(usedInName); continue; }
     ICON.cache[x.id] = { base: x };
     ICON.map[key] = { id: x.id, name: named ? x.name : '', unnamed: !named, kind: 'frame', w: Math.round(x.width), h: Math.round(x.height), score: r.score, evidence: r.evidence.concat(named ? [] : ['has no meaningful name; identified by shape and size']), usedIn: new Set([usedInName]) };
@@ -2407,3 +2417,4 @@ if (typeof figma !== 'undefined') figma.ui.onmessage = async msg => {
   }
 };
 if (typeof module !== 'undefined') module.exports = { waitForRead, libraryAliases, previewHtml, sendFiles, uiSize, levelPicker, extractDataImages, refDoc, refFileNames, refFileName, validate, enrichModel, patternData, referenceIndexData, referenceCssMode, withTimeout, ENGINE_RENDER_TIMEOUT_MS, lintPackage, aggregateIssues, uniquifyComponents, matchTextStyle, nearestColor, guessPack, engineInfo, refTokenMap, valueMatchIssues, aiControlMd, levelLine, referenceFiles, tokensCss, cssNameMap, cssValue, cssVar, iconScore, inferFromFrames, buildPrompt, promptData, referenceMd, iconsMd, parseContext, buildContext, ctxMd, contentMd, planDependencies, applyPolicy, resolve, gen };
+
